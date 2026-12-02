@@ -1,11 +1,11 @@
 import { toCsv } from "@/lib/csv";
 import { invoiceFinancials } from "@/lib/invoices";
-import { paymentMethodLabel } from "@/lib/payment-methods";
+import { canonicalPaymentMethod, paymentMethodLabel } from "@/lib/payment-methods";
 import { salesChannelLabel } from "@/lib/sales-channel";
 import { eachColomboDay, colomboDay } from "@/lib/periods";
 import { returnedQtyByItem } from "@/lib/returns";
 
-const METHOD_ORDER = ["CASH", "BANK", "CARD", "TRANSFER", "COD", "KOKO", "OTHER"];
+const METHOD_ORDER = ["CASH", "BANK", "CARD", "COD", "KOKO", "OTHER"];
 
 export type ReportItem = {
   id: string;
@@ -248,7 +248,8 @@ export function buildSalesReport(input: {
       continue;
     }
     collected += payment.amount;
-    collectedByMethod.set(payment.method, (collectedByMethod.get(payment.method) ?? 0) + payment.amount);
+    const method = canonicalPaymentMethod(payment.method);
+    collectedByMethod.set(method, (collectedByMethod.get(method) ?? 0) + payment.amount);
   }
   const methods = [...collectedByMethod.keys()].sort((a, b) => {
     const ai = METHOD_ORDER.indexOf(a);

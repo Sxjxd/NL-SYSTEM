@@ -104,6 +104,27 @@ describe("sales and profit report", () => {
     expect(report.products.reduce((sum, row) => sum + row.revenue, 0)).toBe(report.revenue);
   });
 
+  it("counts a legacy transfer as bank transfer", () => {
+    const report = buildSalesReport({
+      invoices: [invoice()],
+      payments: [
+        { method: "BANK", amount: 6000, voidedAt: null },
+        { method: "TRANSFER", amount: 4000, voidedAt: null },
+        { method: "TRANSFER", amount: 1000, voidedAt: "2026-12-02" },
+      ],
+      refunds: 0,
+      expenses: [],
+      period,
+    });
+    expect(report.collected).toBe(10000);
+    expect(report.voidedCollected).toBe(1000);
+    expect(report.collectedByMethod).toEqual([
+      { method: "BANK", label: "Bank transfer", amount: 10000 },
+    ]);
+    expect(salesReportCsv(report)).toContain("payment,Bank transfer,,10000");
+    expect(salesReportCsv(report)).not.toContain(",Transfer,");
+  });
+
   it("does not invent a margin when a sold unit has no cost", () => {
     const report = buildSalesReport({
       invoices: [invoice({ items: [item({ unitCostAtSale: 0 })] })],

@@ -7,7 +7,7 @@ import { ActionStateBanner } from "@/components/ui/form-patterns";
 import { Input, Label } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { formatLkr } from "@/lib/format";
-import { paymentMethodOptions, type PaymentMethodValue } from "@/lib/payment-methods";
+import { canonicalPaymentMethod, paymentMethodOptions, type PaymentMethodValue } from "@/lib/payment-methods";
 import { toast } from "sonner";
 import { deletePayment, updatePayment } from "./actions";
 
@@ -63,7 +63,7 @@ function PaymentRow({
         </div>
         <div className="md:col-span-2">
           <Label>Method</Label>
-          <Select name="method" defaultValue={payment.method} disabled={disabled}>
+          <Select name="method" defaultValue={canonicalPaymentMethod(payment.method)} disabled={disabled}>
             {paymentMethodOptions.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}

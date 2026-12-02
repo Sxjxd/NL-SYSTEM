@@ -3,7 +3,7 @@
 import Papa from "papaparse";
 import { prisma, resolveBusinessId } from "@/lib/prisma";
 import { postMovement } from "@/lib/stock-post";
-import { paymentMethodValues } from "@/lib/payment-methods";
+import { canonicalPaymentMethod, paymentMethodValues } from "@/lib/payment-methods";
 import { PaymentMethod } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -222,7 +222,7 @@ export async function importExpenses(
             category: v.category.trim(),
             description: v.description.trim(),
             amount: v.amount,
-            paymentMethod: v.paymentMethod as PaymentMethod,
+            paymentMethod: canonicalPaymentMethod(v.paymentMethod) as PaymentMethod,
             notes: v.notes?.trim() || null,
           },
         });

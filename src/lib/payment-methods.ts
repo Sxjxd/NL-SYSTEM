@@ -15,17 +15,27 @@ export const paymentMethodLabels: Record<PaymentMethodValue, string> = {
   CASH: "Cash",
   CARD: "Card",
   COD: "Cash on delivery",
-  TRANSFER: "Transfer",
+  TRANSFER: "Bank transfer",
   KOKO: "KOKO Pay (3 installments)",
   OTHER: "Other",
 };
 
-export const paymentMethodOptions = paymentMethodValues.map((value) => ({
-  value,
-  label: paymentMethodLabels[value],
-}));
+/** Older rows used TRANSFER. It is the same method as BANK and is not offered again. */
+export function canonicalPaymentMethod(method: string | null | undefined) {
+  if (!method) return "";
+  if (method === "TRANSFER") return "BANK";
+  return method;
+}
+
+export const paymentMethodOptions = paymentMethodValues
+  .filter((value) => value !== "TRANSFER")
+  .map((value) => ({
+    value,
+    label: paymentMethodLabels[value],
+  }));
 
 export function paymentMethodLabel(method: string | null | undefined) {
-  if (!method) return "";
-  return paymentMethodLabels[method as PaymentMethodValue] ?? method;
+  const canonical = canonicalPaymentMethod(method);
+  if (!canonical) return "";
+  return paymentMethodLabels[canonical as PaymentMethodValue] ?? canonical;
 }

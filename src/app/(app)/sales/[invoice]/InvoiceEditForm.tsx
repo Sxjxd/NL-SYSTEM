@@ -9,7 +9,7 @@ import { Input, Label, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { formatLkr } from "@/lib/format";
 import { safeInt } from "@/lib/forms";
-import { paymentMethodOptions, type PaymentMethodValue } from "@/lib/payment-methods";
+import { canonicalPaymentMethod, paymentMethodOptions, type PaymentMethodValue } from "@/lib/payment-methods";
 import { salesChannelLabels } from "@/lib/sales-channel";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -190,7 +190,7 @@ export function InvoiceEditForm({
           <Label>Invoice payment option</Label>
           <Select
             name="preferredPaymentMethod"
-            defaultValue={invoice.preferredPaymentMethod}
+            defaultValue={canonicalPaymentMethod(invoice.preferredPaymentMethod)}
             disabled={disabled}
           >
             {paymentMethodOptions.map((option) => (

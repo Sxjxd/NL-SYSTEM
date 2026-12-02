@@ -13,7 +13,7 @@ import {
   postSaleOrReservation,
   reverseItemMovements,
 } from "@/lib/stock-post";
-import { paymentMethodValues } from "@/lib/payment-methods";
+import { canonicalPaymentMethod, paymentMethodValues } from "@/lib/payment-methods";
 import { parseSalesChannel } from "@/lib/sales-channel";
 import { availableReturnQty } from "@/lib/returns";
 import { PaymentMethod } from "@prisma/client";
@@ -164,7 +164,7 @@ export async function addPayment(
           businessId: await resolveBusinessId(),
           invoiceId: invoice.id,
           date: new Date(v.date),
-          method: v.method as PaymentMethod,
+          method: canonicalPaymentMethod(v.method) as PaymentMethod,
           amount: v.amount,
           reference: v.reference?.trim() || null,
         },
@@ -589,7 +589,7 @@ export async function updateInvoice(
           customerId: customer.id,
           shippingCharge,
           discountAmount,
-          preferredPaymentMethod: v.preferredPaymentMethod as PaymentMethod,
+          preferredPaymentMethod: canonicalPaymentMethod(v.preferredPaymentMethod) as PaymentMethod,
           salesChannel: parseSalesChannel(v.salesChannel),
           notes: v.notes?.trim() || null,
           items: {
@@ -677,7 +677,7 @@ export async function updatePayment(
         where: { id: v.paymentId },
         data: {
           date: new Date(v.date),
-          method: v.method as PaymentMethod,
+          method: canonicalPaymentMethod(v.method) as PaymentMethod,
           amount: v.amount,
           reference: v.reference?.trim() || null,
         },
@@ -929,7 +929,7 @@ export async function processReturn(
           refundAmount,
           refundMethod:
             refundAmount > 0 && v.refundMethod
-              ? (v.refundMethod as PaymentMethod)
+              ? (canonicalPaymentMethod(v.refundMethod) as PaymentMethod)
               : null,
           refundReference:
             refundAmount > 0 ? v.refundReference?.trim() || null : null,

@@ -99,6 +99,13 @@ describe("buildSalesInvoiceWhere", () => {
     expect(where).toEqual({ AND: [{ status: "CANCELLED" }] });
   });
 
+  it("treats a bank-transfer filter as both stored bank methods", () => {
+    const where = buildSalesInvoiceWhere(parseSalesFilters({ payMethod: "BANK" }));
+    expect(where).toEqual({
+      AND: [{ payments: { some: { method: { in: ["BANK", "TRANSFER"] }, voidedAt: null } } }],
+    });
+  });
+
   it("filters by payment method when payMethod is not 'all'", () => {
     const where = buildSalesInvoiceWhere(parseSalesFilters({ payMethod: "KOKO" }));
     expect(where).toEqual({

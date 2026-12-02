@@ -26,7 +26,6 @@ const METHOD_COLOR: Record<string, string> = {
   CASH: "#18181b",
   BANK: "#0369a1",
   CARD: "#6d28d9",
-  TRANSFER: "#0f766e",
   COD: "#b45309",
   KOKO: "#047857",
   OTHER: "#71717a",
