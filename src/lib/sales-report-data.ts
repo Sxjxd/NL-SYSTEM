@@ -33,6 +33,7 @@ const invoiceSelect = {
         select: {
           sku: true,
           sizeLabel: true,
+          imageUrl: true,
           product: { select: { brand: true, modelName: true, category: true } },
         },
       },
@@ -63,6 +64,7 @@ type InvoiceRow = {
     variant: {
       sku: string;
       sizeLabel: string;
+      imageUrl: string | null;
       product: { brand: string; modelName: string; category: string };
     };
   }[];
@@ -89,6 +91,7 @@ function toReportInvoice(invoice: InvoiceRow): ReportInvoice {
       unitPrice: item.unitPrice,
       unitCostAtSale: item.unitCostAtSale,
       sku: item.variant.sku,
+      imageUrl: item.variant.imageUrl,
       brand: item.variant.product.brand,
       modelName: item.variant.product.modelName,
       category: item.variant.product.category,
@@ -303,10 +306,10 @@ export async function loadSalesReport(range: {
     outstanding,
     preOrderDeposits,
     preOrderDue,
-    openRows: openRows.slice(0, 8),
+    openRows,
     supplierOwed,
     stockValue: position.stockValue,
-    lowStock: position.lowStock.slice(0, 8),
-    deadStock: position.deadStock.slice(0, 8),
+    lowStock: position.lowStock,
+    deadStock: position.deadStock,
   };
 }

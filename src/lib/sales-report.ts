@@ -17,6 +17,7 @@ export type ReportItem = {
   modelName: string;
   category: string;
   sizeLabel: string;
+  imageUrl?: string | null;
 };
 
 export type ReportInvoice = {
@@ -59,6 +60,7 @@ export type SalesBreakdown = {
   cogs: number;
   grossProfit: number;
   missingCostUnits: number;
+  imageUrl?: string | null;
 };
 
 export type SalesReport = {
@@ -85,7 +87,7 @@ export type SalesReport = {
   categories: SalesBreakdown[];
   sizes: SalesBreakdown[];
   expenseCategories: { category: string; amount: number }[];
-  trend: { day: string; revenue: number; orders: number }[];
+  trend: { day: string; revenue: number; grossProfit: number; orders: number }[];
 };
 
 function emptyBucket() {
@@ -104,6 +106,7 @@ function addBreakdown(
   revenue: number,
   cogs: number,
   missing: number,
+  imageUrl?: string | null,
 ) {
   const row = map.get(key) ?? {
     key,
@@ -113,7 +116,9 @@ function addBreakdown(
     cogs: 0,
     grossProfit: 0,
     missingCostUnits: 0,
+    imageUrl: imageUrl ?? null,
   };
+  if (!row.imageUrl && imageUrl) row.imageUrl = imageUrl;
   row.qty += qty;
   row.revenue += revenue;
   row.cogs += cogs;
@@ -153,7 +158,7 @@ export function buildSalesReport(input: {
   const categories = new Map<string, SalesBreakdown>();
   const sizes = new Map<string, SalesBreakdown>();
   const channels = new Map<string, SalesBreakdown>();
-  const trendMap = new Map<string, { revenue: number; orders: number }>();
+  const trendMap = new Map<string, { revenue: number; grossProfit: number; orders: number }>();
   const preOrder = emptyBucket();
   const inStock = emptyBucket();
 
@@ -176,8 +181,9 @@ export function buildSalesReport(input: {
     if (order) bucket.orders += 1;
 
     const day = colomboDay(invoice.issuedDate);
-    const trend = trendMap.get(day) ?? { revenue: 0, orders: 0 };
+    const trend = trendMap.get(day) ?? { revenue: 0, grossProfit: 0, orders: 0 };
     trend.revenue += financials.revenue;
+    trend.grossProfit += financials.gp;
     if (order) trend.orders += 1;
     trendMap.set(day, trend);
 
@@ -214,7 +220,7 @@ export function buildSalesReport(input: {
       bucket.units += line.qty;
       missingCostUnits += missing;
       const productKey = `${line.item.brand}||${line.item.modelName}`;
-      addBreakdown(products, productKey, `${line.item.brand} ${line.item.modelName}`, line.qty, lineRevenue, lineCogs, missing);
+      addBreakdown(products, productKey, `${line.item.brand} ${line.item.modelName}`, line.qty, lineRevenue, lineCogs, missing, line.item.imageUrl);
       addBreakdown(brands, line.item.brand, line.item.brand, line.qty, lineRevenue, lineCogs, missing);
       addBreakdown(categories, line.item.category, line.item.category, line.qty, lineRevenue, lineCogs, missing);
       addBreakdown(sizes, line.item.sizeLabel, line.item.sizeLabel, line.qty, lineRevenue, lineCogs, missing);
@@ -283,6 +289,7 @@ export function buildSalesReport(input: {
     trend: eachColomboDay(input.period.start, input.period.end).map((day) => ({
       day,
       revenue: trendMap.get(day)?.revenue ?? 0,
+      grossProfit: trendMap.get(day)?.grossProfit ?? 0,
       orders: trendMap.get(day)?.orders ?? 0,
     })),
   };

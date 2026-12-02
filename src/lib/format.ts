@@ -6,6 +6,23 @@ export function formatLkr(amount: number) {
   }).format(amount);
 }
 
+/** Short label for tiles. Full rupees stay on the tooltip via formatLkr. */
+export function formatLkrCompact(amount: number) {
+  const sign = amount < 0 ? "-" : "";
+  const abs = Math.abs(amount);
+  if (abs >= 1_000_000) {
+    const millions = abs / 1_000_000;
+    const text = millions >= 10 ? millions.toFixed(0) : millions.toFixed(1).replace(/\.0$/, "");
+    return `${sign}LKR ${text}m`;
+  }
+  if (abs >= 1_000) {
+    const thousands = abs / 1_000;
+    const text = thousands >= 10 ? Math.round(thousands).toString() : thousands.toFixed(1).replace(/\.0$/, "");
+    return `${sign}LKR ${text}k`;
+  }
+  return formatLkr(amount);
+}
+
 export function formatPct(value: number) {
   return `${(value * 100).toFixed(1)}%`;
 }

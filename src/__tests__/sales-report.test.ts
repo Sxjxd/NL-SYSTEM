@@ -162,6 +162,7 @@ describe("sales and profit report", () => {
     expect(csv).toContain("summary,Revenue,1,10000,6000,4000,0");
     expect(csv).toContain("product,Nike Mercurial,1,10000,6000,4000,0");
     expect(report.trend.map((day) => day.revenue)).toEqual([10000, 0]);
+    expect(report.trend.reduce((sum, day) => sum + day.grossProfit, 0)).toBe(report.grossProfit);
   });
 
   it("compares this month with the same days last month in Colombo", () => {
