@@ -1,14 +1,19 @@
 "use server";
 
-import { prisma } from "@/lib/prisma";
+import { prisma, resolveBusinessId } from "@/lib/prisma";
 import { effectiveUnitCost } from "@/lib/costing";
 import { toActionError } from "@/lib/errors";
-import { currentStock } from "@/lib/inventory";
 import { invoiceFinancials, invoiceFinancialsFromRecord, sumActivePayments } from "@/lib/invoices";
 import { toReturnRecordInput } from "@/lib/invoice-queries";
 import { lockStockParticipants } from "@/lib/locks";
+import { resolveCustomer } from "@/lib/resolve-customer";
+import {
+  onHandQty,
+  postMovement,
+  postSaleOrReservation,
+  reverseItemMovements,
+} from "@/lib/stock-post";
 import { paymentMethodValues } from "@/lib/payment-methods";
-import { adjustmentsForFullReturnStatus, CUSTOMER_RETURN_REASON } from "@/lib/return-stock";
 import { availableReturnQty } from "@/lib/returns";
 import { PaymentMethod } from "@prisma/client";
 import { revalidatePath } from "next/cache";
@@ -63,31 +68,6 @@ const updateInvoiceSchema = z.object({
   items: z.array(invoiceItemSchema).min(1),
   notes: optionalText(500),
 });
-
-function customerWriteFields(input: {
-  phone?: string;
-  instagramHandle?: string;
-  address?: string;
-}) {
-  const update: Record<string, string | null> = {};
-  const create: Record<string, string> = {};
-  if (input.phone !== undefined) {
-    const v = input.phone.trim();
-    update.phone = v || null;
-    if (v) create.phone = v;
-  }
-  if (input.instagramHandle !== undefined) {
-    const v = input.instagramHandle.trim();
-    update.instagramHandle = v || null;
-    if (v) create.instagramHandle = v;
-  }
-  if (input.address !== undefined) {
-    const v = input.address.trim();
-    update.address = v || null;
-    if (v) create.address = v;
-  }
-  return { update, create };
-}
 
 const paymentIdSchema = z.object({
   invoiceNo: z.string().min(1),
@@ -179,6 +159,7 @@ export async function addPayment(
 
       await tx.payment.create({
         data: {
+          businessId: await resolveBusinessId(),
           invoiceId: invoice.id,
           date: new Date(v.date),
           method: v.method as PaymentMethod,
@@ -240,62 +221,76 @@ export async function setInvoiceStatus(
       }
 
       if (parsed.data.status === "RETURNED" && invoice.status === "ISSUED") {
-        // RETURNED stops deducting the sale. Balance prior partial restocks
-        // and "do not restock" lines before that happens, or stock drifts.
-        const itemById = new Map(invoice.items.map((item) => [item.id, item]));
-        const priorReturnItems = invoice.returnRecords.flatMap((record) =>
-          record.items.flatMap((item) => {
-            const invoiceItem = itemById.get(item.invoiceItemId);
-            if (!invoiceItem) return [];
-            return [
-              {
-                variantId: invoiceItem.variantId,
-                qty: item.qty,
-                restock: item.restock,
-              },
-            ];
-          }),
-        );
-        const priorRestockAdjustments = await tx.stockAdjustment.findMany({
-          where: {
-            reason: CUSTOMER_RETURN_REASON,
-            notes: `Return on ${invoice.invoiceNo}`,
-            qtyDelta: { gt: 0 },
-          },
-          select: { variantId: true, qtyDelta: true },
-        });
-        const fixes = adjustmentsForFullReturnStatus({
-          invoiceNo: invoice.invoiceNo,
-          priorReturnItems,
-          priorRestockAdjustments,
-        });
-        for (const fix of fixes) {
-          await tx.stockAdjustment.create({
-            data: {
-              variantId: fix.variantId,
-              qtyDelta: fix.qtyDelta,
-              reason: fix.reason,
-              notes: fix.notes,
-            },
+        const returnRecords = toReturnRecordInput(invoice.returnRecords);
+        for (const item of invoice.items) {
+          const qty = availableReturnQty(item.id, item.qty, returnRecords);
+          if (qty > 0) {
+            await postMovement(tx, {
+              variantId: item.variantId,
+              type: "RETURN",
+              qtyDelta: qty,
+              invoiceItemId: item.id,
+              note: `Full return of ${invoice.invoiceNo}`,
+            });
+          }
+          const reservedRows = await tx.inventoryMovement.findMany({
+            where: { invoiceItemId: item.id },
+            select: { reservedDelta: true },
           });
+          const reserved = reservedRows.reduce(
+            (sum: number, row: { reservedDelta: number }) => sum + row.reservedDelta,
+            0,
+          );
+          if (reserved > 0) {
+            await postMovement(tx, {
+              variantId: item.variantId,
+              type: "RELEASE",
+              reservedDelta: -reserved,
+              invoiceItemId: item.id,
+              note: `Full return of ${invoice.invoiceNo}`,
+            });
+          }
         }
 
-        const returnRecords = toReturnRecordInput(invoice.returnRecords);
+        const businessId = await resolveBusinessId();
         const lines = invoice.items.flatMap((item) => {
           const qty = availableReturnQty(item.id, item.qty, returnRecords);
           if (qty <= 0) return [];
-          return [{ invoiceItemId: item.id, qty, restock: false }];
+          return [{
+            businessId,
+            invoiceItemId: item.id,
+            qty,
+            restock: true,
+          }];
         });
 
         if (lines.length > 0) {
           await tx.returnRecord.create({
             data: {
+              businessId,
               invoiceId: invoice.id,
               date: new Date(),
               notes: "Full invoice marked as returned",
               items: { create: lines },
             },
           });
+        }
+      }
+
+      if (parsed.data.status === "CANCELLED" && invoice.status !== "CANCELLED") {
+        for (const item of invoice.items) {
+          await reverseItemMovements(tx, item.id, `Invoice ${invoice.invoiceNo} voided`);
+        }
+      }
+
+      if (parsed.data.status === "ISSUED" && invoice.status === "CANCELLED") {
+        for (const item of invoice.items) {
+          await postSaleOrReservation(
+            tx,
+            item,
+            invoice.isPreOrder,
+            `Invoice ${invoice.invoiceNo} re-issued`,
+          );
         }
       }
 
@@ -384,6 +379,14 @@ export async function voidInvoice(
         throw new Error(
           `This invoice has ${paid - refunded} LKR still collected. Record a refund on the Returns tab before voiding.`,
         );
+      }
+
+      const voidItems = await tx.invoiceItem.findMany({
+        where: { invoiceId: invoice.id },
+        select: { id: true },
+      });
+      for (const item of voidItems) {
+        await reverseItemMovements(tx, item.id, `Invoice ${invoice.invoiceNo} voided`);
       }
 
       await tx.invoice.update({
@@ -506,16 +509,17 @@ export async function updateInvoice(
         );
       }
 
-      const customerFields = customerWriteFields({
+      const customer = await resolveCustomer(tx, {
+        customerId: typeof formData.get("customerId") === "string" ? String(formData.get("customerId")) : null,
+        name: v.customerName,
         phone: v.customerPhone,
         instagramHandle: v.customerInstagram,
         address: v.customerAddress,
       });
-      const customer = await tx.customer.upsert({
-        where: { name: v.customerName.trim() },
-        update: customerFields.update,
-        create: { name: v.customerName.trim(), ...customerFields.create },
-      });
+
+      for (const item of invoice.items) {
+        await reverseItemMovements(tx, item.id, `Invoice ${invoice.invoiceNo} edited`);
+      }
 
       const variants = await tx.variant.findMany({
         where: { id: { in: skuRows.map((row) => row.id) }, active: true },
@@ -526,37 +530,27 @@ export async function updateInvoice(
         if (!bySku.get(sku)) throw new Error(`Unknown or archived SKU: ${sku}`);
       }
 
-      const currentIssuedQty = new Map<string, number>();
-      if (invoice.status === "ISSUED") {
-        for (const item of invoice.items) {
-          currentIssuedQty.set(
-            item.variant.sku,
-            (currentIssuedQty.get(item.variant.sku) ?? 0) + item.qty,
-          );
-        }
-      }
-
       const requestedQty = new Map<string, number>();
       for (const item of v.items) {
         const sku = item.sku.trim();
         requestedQty.set(sku, (requestedQty.get(sku) ?? 0) + item.qty);
       }
 
-      for (const [sku, requested] of requestedQty) {
-        const variant = bySku.get(sku)!;
-        const alreadyIssued = currentIssuedQty.get(sku) ?? 0;
-        const available = Math.max(
-          currentStock(variant) + alreadyIssued,
-          alreadyIssued,
-        );
-        if (requested > available) {
-          throw new Error(
-            `${sku} has only ${available} available. Requested ${requested}.`,
-          );
+      if (!invoice.isPreOrder) {
+        for (const [sku, requested] of requestedQty) {
+          const variant = bySku.get(sku);
+          if (!variant) throw new Error(`Unknown or archived SKU: ${sku}`);
+          const available = await onHandQty(tx, variant.id);
+          if (requested > available) {
+            throw new Error(
+              `${sku} has only ${available} on hand. Requested ${requested}.`,
+            );
+          }
         }
       }
 
       const existingById = new Map(invoice.items.map((item) => [item.id, item]));
+      const lineBusinessId = await resolveBusinessId();
       const itemCreates = v.items.map((item) => {
         const variant = bySku.get(item.sku.trim())!;
         const existing = item.id ? existingById.get(item.id) : null;
@@ -568,6 +562,7 @@ export async function updateInvoice(
               )[0]!;
 
         return {
+          businessId: lineBusinessId,
           variantId: variant.id,
           qty: item.qty,
           unitPrice: item.unitPrice,
@@ -584,7 +579,7 @@ export async function updateInvoice(
         };
       });
 
-      await tx.invoice.update({
+      const updated = await tx.invoice.update({
         where: { id: invoice.id },
         data: {
           issuedDate,
@@ -598,7 +593,18 @@ export async function updateInvoice(
             create: itemCreates,
           },
         },
+        include: { items: { select: { id: true, variantId: true, qty: true } } },
       });
+      for (const item of updated.items) {
+        await postSaleOrReservation(
+          tx,
+          item,
+          invoice.isPreOrder,
+          invoice.isPreOrder
+            ? `Pre-order ${invoice.invoiceNo}`
+            : `Sale ${invoice.invoiceNo}`,
+        );
+      }
     });
   } catch (error) {
     return {
@@ -885,7 +891,7 @@ export async function processReturn(
       for (const [sku, requested] of exchangeQty) {
         const variant = bySku.get(sku)!;
         const available =
-          currentStock(variant) + (pendingRestockBySku.get(sku) ?? 0);
+          (await onHandQty(tx, variant.id)) + (pendingRestockBySku.get(sku) ?? 0);
         if (requested > available) {
           throw new Error(
             `${sku} has only ${available} in stock for exchange.`,
@@ -909,8 +915,10 @@ export async function processReturn(
         );
       }
 
+      const returnBusinessId = await resolveBusinessId();
       const returnRecord = await tx.returnRecord.create({
         data: {
+          businessId: returnBusinessId,
           invoiceId: invoice.id,
           date: new Date(v.date),
           notes: v.notes?.trim() || null,
@@ -923,6 +931,7 @@ export async function processReturn(
             refundAmount > 0 ? v.refundReference?.trim() || null : null,
           items: {
             create: v.returns.map((line) => ({
+              businessId: returnBusinessId,
               invoiceItemId: line.invoiceItemId,
               qty: line.qty,
               restock: line.restock,
@@ -935,13 +944,13 @@ export async function processReturn(
       for (const returnItem of returnRecord.items) {
         const invoiceItem = itemById.get(returnItem.invoiceItemId);
         if (!invoiceItem || !returnItem.restock) continue;
-        await tx.stockAdjustment.create({
-          data: {
-            variantId: invoiceItem.variantId,
-            qtyDelta: returnItem.qty,
-            reason: CUSTOMER_RETURN_REASON,
-            notes: `Return on ${invoice.invoiceNo}`,
-          },
+        await postMovement(tx, {
+          variantId: invoiceItem.variantId,
+          type: "RETURN",
+          qtyDelta: returnItem.qty,
+          invoiceItemId: invoiceItem.id,
+          returnItemId: returnItem.id,
+          note: `Return on ${invoice.invoiceNo}`,
         });
       }
 
@@ -963,6 +972,7 @@ export async function processReturn(
 
         const newItem = await tx.invoiceItem.create({
           data: {
+            businessId: await resolveBusinessId(),
             invoiceId: invoice.id,
             variantId: variant.id,
             qty: line.qty,
@@ -973,6 +983,7 @@ export async function processReturn(
 
         await tx.exchangeItem.create({
           data: {
+            businessId: await resolveBusinessId(),
             returnId: returnRecord.id,
             invoiceItemId: newItem.id,
             variantId: variant.id,
@@ -981,6 +992,12 @@ export async function processReturn(
             unitCostAtSale,
           },
         });
+        await postSaleOrReservation(
+          tx,
+          newItem,
+          false,
+          `Exchange on ${invoice.invoiceNo}`,
+        );
       }
 
       const [allItems, allReturnRecords] = await Promise.all([

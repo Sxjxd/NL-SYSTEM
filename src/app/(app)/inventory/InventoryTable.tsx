@@ -225,14 +225,16 @@ export function InventoryTable({
               <TH align="right">Target</TH>
               <TH align="right">Margin</TH>
               <TH align="right">Sold</TH>
-              <TH align="right">Stock</TH>
+              <TH align="right">On hand</TH>
+              <TH align="right">Reserved</TH>
+              <TH align="right">Sell</TH>
               <TH align="right">Actions</TH>
             </tr>
           </THead>
           <TBody>
             {filteredRows.length === 0 ? (
               <tr>
-                <TD className="py-8 text-zinc-500" colSpan={9}>
+                <TD className="py-8 text-zinc-500" colSpan={11}>
                   {rows.length === 0 ? (
                     showArchived ? (
                       "No SKUs found."
@@ -327,16 +329,20 @@ export function InventoryTable({
                     <TD align="right" className="text-zinc-600">
                       {row.soldQty}
                     </TD>
+                    <TD align="right" className="tabular-nums">
+                      {row.onHand}
+                    </TD>
+                    <TD align="right" className="tabular-nums text-zinc-600">
+                      {row.reserved > 0 ? row.reserved : "—"}
+                    </TD>
                     <TD align="right">
                       {!row.active ? (
                         <Badge tone="neutral">Archived</Badge>
-                      ) : oversold ? (
-                        <Badge tone="danger">{row.currentStock} owed</Badge>
-                      ) : outOfStock ? (
-                        <Badge tone="danger">0 out</Badge>
+                      ) : row.available <= 0 ? (
+                        <Badge tone="danger">0</Badge>
                       ) : (
                         <Badge tone={lowStock ? "warning" : "success"}>
-                          {row.currentStock}
+                          {row.available}
                           {lowStock ? " low" : ""}
                         </Badge>
                       )}

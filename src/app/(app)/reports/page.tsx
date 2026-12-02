@@ -2,7 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { formatLkr, formatPct } from "@/lib/format";
 import { invoiceStatsFromRecord, reportsInvoiceInclude } from "@/lib/invoice-queries";
-import { customerSlug } from "@/lib/invoices";
+import { customerContact } from "@/lib/customer-identity";
 import { computeInventoryRows } from "@/lib/inventory";
 import { variantStockInclude } from "@/lib/inventory-queries";
 import { Badge } from "@/components/ui/badge";
@@ -275,7 +275,7 @@ export default async function ReportsPage() {
                       <TD>
                         {invoice.customer?.name ? (
                           <Link prefetch={false}
-                            href={`/customers/${customerSlug(invoice.customer.name)}`}
+                            href={`/customers/${invoice.customer.id}`}
                             className="hover:underline"
                           >
                             {invoice.customer.name}

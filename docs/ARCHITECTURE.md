@@ -110,13 +110,11 @@ Business
 
 `Invoice` stays the name in the database so the migration does not rename live tables. In the product language it is a sales order: issued, pre-order, paid, delivered, returned, void.
 
-Stock formula today, after the Phase 1 status fix:
+Stock is an append-only ledger (`InventoryMovement`). On-hand is the sum of `qtyDelta`. Reserved pre-orders are the sum of `reservedDelta` and do not change on-hand. A receipt fills the oldest reservations first; only the surplus lands on the shelf. The old formula (stock-ins + adjustments − issued lines) is the check that the backfill matched history. Do not add a stored `currentStock` column.
 
-```text
-on hand = stock-ins + adjustments − qty on ISSUED invoices
-```
+Nitro Labs has one location, Shop at 190 Galle Road. The screens do not ask which location. The table is there so another business can have more than one later.
 
-`RETURNED` and `CANCELLED` do not deduct. A full return that follows a partial restock writes a reversing adjustment first, and a "do not restock" return writes a negative adjustment so those units stay out. The later ledger replaces this formula. Do not add a stored `currentStock` column.
+Customers may share a display name. Phone and Instagram identify them, and both are shown beside the name.
 
 Costing stays:
 

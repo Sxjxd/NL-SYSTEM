@@ -52,6 +52,10 @@ If that returns rows, those SKUs may be overstated by `qtyDelta`. Do not auto-in
 
 ## Phase 2 — Stock that matches the shelf
 
+**This is the current change.** Phase 1 is on main. Apply `prisma/migrations/20261202180000_stock_ledger/migration.sql` in one transaction before deploying this version. The file checks that every SKU's on-hand matches the old formula and rolls back if it does not. Re-run `scripts/verify-stock-ledger.sql` any time. The old SQLite-era migration history is still not safe to replay; record this file with `prisma migrate resolve --applied` the same way as Phase 1. Existing returns on invoices 26015 and 26016 were reviewed and are left unchanged.
+
+The bullets below are the original phase. The pull request covers them, plus customer identity (phone or Instagram, names may repeat) and the delivery stages Awaiting shipment, Preparing, Dispatched, Delivered. Purchase orders are still Phase 3. Public storefront SKUs stay undecided.
+
 - Introduce `InventoryMovement` (receipt, sale, return, adjustment, reservation) and backfill it from stock-ins, adjustments, and invoice lines. Keep the old tables until the new on-hand figure matches for every SKU.
 - On-hand and reserved are different numbers. A pre-order reserves incoming or future stock. It does not push on-hand negative.
 - Add `Location`, with one default location ("Shop") on every existing movement.

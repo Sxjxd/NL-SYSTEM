@@ -1,9 +1,9 @@
 "use server";
 
-import { prisma } from "@/lib/prisma";
+import { prisma, resolveBusinessId } from "@/lib/prisma";
 import { toActionError } from "@/lib/errors";
-import { currentStock } from "@/lib/inventory";
 import { lockStockParticipants } from "@/lib/locks";
+import { fillReservationsFromReceipt, onHandQty, postMovement } from "@/lib/stock-post";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { deleteSkuPhoto, isImageUploadConfigured, uploadSkuPhoto } from "@/lib/storage";
@@ -48,15 +48,42 @@ function generateSkuBase(parts: {
 }
 
 type SkuLookup = {
-  variant: { findUnique: (args: { where: { sku: string } }) => Promise<unknown> };
+  variant: { findFirst: (args: { where: { sku: string } }) => Promise<unknown> };
 };
+
+async function ensureSupplier(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  client: any,
+  name: string,
+  extra?: { active?: boolean; notes?: string | null },
+) {
+  const existing = await client.supplier.findFirst({
+    where: { name },
+    select: { id: true, name: true },
+  });
+  if (existing) {
+    return client.supplier.update({
+      where: { id: existing.id },
+      data: { active: true, ...extra },
+      select: { id: true, name: true },
+    }) as Promise<{ id: string; name: string }>;
+  }
+  return client.supplier.create({
+    data: {
+      businessId: await resolveBusinessId(),
+      name,
+      notes: extra?.notes ?? null,
+    },
+    select: { id: true, name: true },
+  }) as Promise<{ id: string; name: string }>;
+}
 
 async function ensureUniqueSku(client: SkuLookup, base: string): Promise<string> {
   const root = base || "SKU";
   let candidate = root;
   let counter = 1;
   while (counter < 1000) {
-    const existing = await client.variant.findUnique({ where: { sku: candidate } });
+    const existing = await client.variant.findFirst({ where: { sku: candidate } });
     if (!existing) return candidate;
     counter += 1;
     candidate = `${root}${counter}`;
@@ -113,12 +140,12 @@ export async function createSku(
           where: { brand, category, modelName },
         })) ??
         (await tx.product.create({
-          data: { brand, category, modelName },
+          data: { businessId: await resolveBusinessId(), brand, category, modelName },
         }));
 
       let sku: string;
       if (requestedSku) {
-        const existing = await tx.variant.findUnique({
+        const existing = await tx.variant.findFirst({
           where: { sku: requestedSku },
         });
         if (existing) {
@@ -136,6 +163,7 @@ export async function createSku(
 
       await tx.variant.create({
         data: {
+          businessId: await resolveBusinessId(),
           productId: product.id,
           sku,
           sizeLabel,
@@ -155,10 +183,16 @@ export async function createSku(
     if (photo && isImageUploadConfigured()) {
       try {
         const imageUrl = await uploadSkuPhoto(photo, createdSku);
-        await prisma.variant.update({
+        const created = await prisma.variant.findFirst({
           where: { sku: createdSku },
-          data: { imageUrl },
+          select: { id: true },
         });
+        if (created) {
+          await prisma.variant.update({
+            where: { id: created.id },
+            data: { imageUrl },
+          });
+        }
       } catch (photoError) {
         // The SKU itself was created successfully; surface the photo issue
         // without treating SKU creation as a failure.
@@ -274,12 +308,7 @@ export async function receivePurchase(
       if (v.supplierId === "__NEW__") {
         const name = (v.supplierCustom ?? "").trim();
         if (name) {
-          supplierRecord = await tx.supplier.upsert({
-            where: { name },
-            update: { active: true },
-            create: { name },
-            select: { id: true, name: true },
-          });
+          supplierRecord = await ensureSupplier(tx, name);
         }
       } else if (v.supplierId) {
         supplierRecord = await tx.supplier.findFirst({
@@ -318,12 +347,12 @@ export async function receivePurchase(
               where: { brand, category, modelName },
             })) ??
             (await tx.product.create({
-              data: { brand, category, modelName },
+              data: { businessId: await resolveBusinessId(), brand, category, modelName },
             }));
 
           let sku: string;
           if (requestedSku) {
-            const existingSku = await tx.variant.findUnique({
+            const existingSku = await tx.variant.findFirst({
               where: { sku: requestedSku },
             });
             if (existingSku) {
@@ -341,6 +370,7 @@ export async function receivePurchase(
 
           const variant = await tx.variant.create({
             data: {
+              businessId: await resolveBusinessId(),
               productId: product.id,
               sku,
               sizeLabel,
@@ -365,8 +395,9 @@ export async function receivePurchase(
           }
         }
 
-        await tx.stockIn.create({
+        const stockIn = await tx.stockIn.create({
           data: {
+            businessId: await resolveBusinessId(),
             variantId,
             supplierId: supplierRecord?.id ?? null,
             supplier: supplierRecord?.name ?? null,
@@ -377,6 +408,21 @@ export async function receivePurchase(
             extraCost: allocatedExtra > 0 ? allocatedExtra : null,
             notes: sharedNotes,
           },
+          select: { id: true },
+        });
+        await postMovement(tx, {
+          variantId,
+          type: "RECEIPT",
+          qtyDelta: line.qty,
+          stockInId: stockIn.id,
+          occurredAt: receivedDate,
+          note: purchaseRef ? `Receipt ${purchaseRef}` : "Receipt",
+        });
+        await fillReservationsFromReceipt(tx, {
+          variantId,
+          receivedQty: line.qty,
+          stockInId: stockIn.id,
+          note: purchaseRef ? `Filled from receipt ${purchaseRef}` : "Filled from receipt",
         });
       }
     });
@@ -416,13 +462,8 @@ export async function createSupplier(
   }
 
   try {
-    await prisma.supplier.upsert({
-      where: { name: parsed.data.name.trim() },
-      update: { active: true, notes: parsed.data.notes?.trim() || null },
-      create: {
-        name: parsed.data.name.trim(),
-        notes: parsed.data.notes?.trim() || null,
-      },
+    await ensureSupplier(prisma, parsed.data.name.trim(), {
+      notes: parsed.data.notes?.trim() || null,
     });
   } catch (error) {
     return {
@@ -563,19 +604,29 @@ export async function setStockCount(
       });
       if (!variant) throw new Error("Unknown or archived SKU.");
 
-      const qtyDelta = parsed.data.countedQty - currentStock(variant);
+      const qtyDelta = parsed.data.countedQty - (await onHandQty(tx, variant.id));
       if (qtyDelta === 0) {
         throw new Error("Counted stock matches current stock — no adjustment needed.");
       }
 
-      await tx.stockAdjustment.create({
+      const adjustment = await tx.stockAdjustment.create({
         data: {
+          businessId: await resolveBusinessId(),
           variantId: variant.id,
           date: new Date(parsed.data.date),
           qtyDelta,
           reason: parsed.data.reason.trim(),
           notes: parsed.data.notes?.trim() || null,
         },
+        select: { id: true },
+      });
+      await postMovement(tx, {
+        variantId: variant.id,
+        type: "ADJUSTMENT",
+        qtyDelta,
+        stockAdjustmentId: adjustment.id,
+        occurredAt: new Date(parsed.data.date),
+        note: parsed.data.reason.trim(),
       });
     });
   } catch (error) {
@@ -605,7 +656,7 @@ export async function removeSku(
 
   try {
     const sku = parsed.data.sku.trim();
-    const variant = await prisma.variant.findUnique({
+    const variant = await prisma.variant.findFirst({
       where: { sku },
       include: {
         stockIns: { select: { id: true }, take: 1 },
@@ -695,7 +746,7 @@ export async function restoreSku(
   }
 
   try {
-    const variant = await prisma.variant.findUnique({
+    const variant = await prisma.variant.findFirst({
       where: { sku: parsed.data.sku.trim() },
     });
     if (!variant) return { error: "SKU not found." };
@@ -798,7 +849,7 @@ export async function updateSku(
         where: { brand, category, modelName },
       })) ??
       (await prisma.product.create({
-        data: { brand, category, modelName },
+        data: { businessId: await resolveBusinessId(), brand, category, modelName },
       }));
 
     await prisma.$transaction(async (tx) => {
@@ -902,12 +953,7 @@ export async function updateStockIn(
     if (v.supplierId === "__NEW__") {
       const name = (v.supplierCustom ?? "").trim();
       if (name) {
-        const rec = await prisma.supplier.upsert({
-          where: { name },
-          update: { active: true },
-          create: { name },
-          select: { id: true, name: true },
-        });
+        const rec = await ensureSupplier(prisma, name);
         supplierId = rec.id;
         supplierName = rec.name;
       }

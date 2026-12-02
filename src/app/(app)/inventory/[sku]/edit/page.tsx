@@ -17,7 +17,7 @@ export default async function EditSkuPage({
 }) {
   const { sku } = await params;
   const decodedSku = decodeURIComponent(sku);
-  const variant = await prisma.variant.findUnique({
+  const variant = await prisma.variant.findFirst({
     where: { sku: decodedSku },
     include: {
       product: true,

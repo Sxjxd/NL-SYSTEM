@@ -33,7 +33,7 @@ export const invoiceFinancialInclude = {
 
 /** Sales ledger + dashboard recent rows — financial fields without heavy nesting. */
 export const salesLedgerInclude = {
-  customer: { select: { name: true } },
+  customer: { select: { id: true, name: true, phone: true, instagramHandle: true } },
   items: {
     select: {
       id: true,
@@ -55,7 +55,7 @@ export const salesLedgerInclude = {
 
 /** Reports — profitability needs returnItems + product on variants. */
 export const reportsInvoiceInclude = {
-  customer: { select: { name: true } },
+  customer: { select: { id: true, name: true, phone: true, instagramHandle: true } },
   items: {
     select: {
       id: true,

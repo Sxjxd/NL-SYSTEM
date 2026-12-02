@@ -1,4 +1,5 @@
 import { effectiveUnitCost } from "@/lib/costing";
+import { stockPosition } from "@/lib/stock-ledger";
 
 export type VariantStockSource = {
   stockIns: { qty: number; unitCost: number; extraCost: number | null; receivedDate: Date }[];
@@ -20,6 +21,9 @@ export type InventoryRow = {
   reorderPoint: number;
   soldQty: number;
   currentStock: number;
+  onHand: number;
+  reserved: number;
+  available: number;
   hasHistory: boolean;
   stockValue: number;
 };
@@ -69,13 +73,21 @@ export function computeInventoryRow(variant: {
   stockIns: VariantStockSource["stockIns"];
   adjustments: VariantStockSource["adjustments"];
   invoiceItems: VariantStockSource["invoiceItems"];
+  movements?: { qtyDelta: number; reservedDelta: number }[];
 }): InventoryRow {
   const unitCost = latestEffectiveUnitCost(variant.stockIns);
   const soldQty = variant.invoiceItems.reduce(
     (sum, item) => sum + (item.invoice.status === "ISSUED" ? item.qty : 0),
     0,
   );
-  const currentStockQty = currentStock(variant);
+  const position = variant.movements
+    ? stockPosition(variant.movements)
+    : {
+        onHand: currentStock(variant),
+        reserved: 0,
+        available: Math.max(0, currentStock(variant)),
+      };
+  const currentStockQty = position.onHand;
   const reorderPoint =
     typeof variant.reorderPoint === "number" && variant.reorderPoint >= 0
       ? variant.reorderPoint
@@ -95,6 +107,9 @@ export function computeInventoryRow(variant: {
     reorderPoint,
     soldQty: Math.max(0, soldQty),
     currentStock: currentStockQty,
+    onHand: position.onHand,
+    reserved: position.reserved,
+    available: position.available,
     hasHistory:
       variant.stockIns.length > 0 ||
       variant.adjustments.length > 0 ||

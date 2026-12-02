@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { customerSlug } from "@/lib/invoices";
+import { customerContact } from "@/lib/customer-identity";
 
 const RESULT_LIMIT = 6;
 
@@ -28,9 +28,10 @@ export async function runGlobalSearch(rawQuery: string): Promise<GlobalSearchRes
         OR: [
           { name: { contains: query, mode: "insensitive" } },
           { phone: { contains: query, mode: "insensitive" } },
+          { instagramHandle: { contains: query, mode: "insensitive" } },
         ],
       },
-      select: { id: true, name: true, phone: true },
+      select: { id: true, name: true, phone: true, instagramHandle: true },
       take: RESULT_LIMIT,
       orderBy: { name: "asc" },
     }),
@@ -78,8 +79,8 @@ export async function runGlobalSearch(rawQuery: string): Promise<GlobalSearchRes
     customers: customers.map((c) => ({
       id: c.id,
       title: c.name,
-      subtitle: c.phone ?? "Customer",
-      href: `/customers/${customerSlug(c.name)}`,
+      subtitle: customerContact(c) || "Customer",
+      href: `/customers/${c.id}`,
     })),
     invoices: invoices.map((inv) => ({
       id: inv.id,

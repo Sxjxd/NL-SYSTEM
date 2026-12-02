@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { normalizeInstagram, normalizePhone } from "@/lib/customer-identity";
 import { decodeCustomerSlug } from "@/lib/invoices";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -17,6 +18,7 @@ const optionalText = (max: number) =>
   );
 
 const updateCustomerSchema = z.object({
+  id: z.string().min(1),
   name: z.string().min(1).max(80),
   phone: optionalText(40),
   instagramHandle: optionalText(60),
@@ -29,6 +31,7 @@ export async function updateCustomer(
   formData: FormData,
 ): Promise<CustomerActionState> {
   const parsed = updateCustomerSchema.safeParse({
+    id: formData.get("id"),
     name: formData.get("name"),
     phone: formData.get("phone"),
     instagramHandle: formData.get("instagramHandle"),
@@ -42,16 +45,29 @@ export async function updateCustomer(
 
   const v = parsed.data;
   const name = v.name.trim();
+  const phone = normalizePhone(v.phone);
+  const instagramHandle = normalizeInstagram(v.instagramHandle);
 
   try {
-    const existing = await prisma.customer.findUnique({ where: { name } });
+    const existing = await prisma.customer.findFirst({ where: { id: v.id } });
     if (!existing) return { error: "Customer not found." };
+    if (phone) {
+      const clash = await prisma.customer.findFirst({ where: { phone, NOT: { id: existing.id } } });
+      if (clash) return { error: "That phone number is already saved on another customer." };
+    }
+    if (instagramHandle) {
+      const clash = await prisma.customer.findFirst({
+        where: { instagramHandle, NOT: { id: existing.id } },
+      });
+      if (clash) return { error: "That Instagram handle is already saved on another customer." };
+    }
 
     await prisma.customer.update({
-      where: { name },
+      where: { id: existing.id },
       data: {
-        phone: v.phone?.trim() || null,
-        instagramHandle: v.instagramHandle?.trim() || null,
+        name,
+        phone,
+        instagramHandle,
         address: v.address?.trim() || null,
         notes: v.notes?.trim() || null,
       },
@@ -66,24 +82,25 @@ export async function updateCustomer(
   }
 
   revalidatePath("/customers");
-  revalidatePath(`/customers/${encodeURIComponent(name)}`);
+  revalidatePath(`/customers/${v.id}`);
   revalidatePath("/sales");
   return { ok: true };
 }
 
 export async function loadCustomerBySlug(slug: string) {
   const decoded = decodeCustomerSlug(slug);
-  return prisma.customer.findUnique({
-    where: { name: decoded },
-    include: {
-      invoices: {
-        include: {
-          items: true,
-          payments: true,
-          returnRecords: { include: { items: true } },
-        },
-        orderBy: { issuedDate: "desc" },
+  const include = {
+    invoices: {
+      include: {
+        items: true,
+        payments: true,
+        returnRecords: { include: { items: true } },
       },
+      orderBy: { issuedDate: "desc" as const },
     },
-  });
+  };
+  return (
+    (await prisma.customer.findFirst({ where: { id: decoded }, include })) ??
+    prisma.customer.findFirst({ where: { name: decoded }, include })
+  );
 }

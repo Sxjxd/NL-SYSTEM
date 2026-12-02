@@ -25,6 +25,7 @@ type InvoiceEditFormProps = {
   invoice: {
     invoiceNo: string;
     issuedDate: string;
+    customerId: string;
     customerName: string;
     customerPhone: string;
     customerInstagram: string;
@@ -63,6 +64,7 @@ export function InvoiceEditForm({
   );
   const [shippingCharge, setShippingCharge] = useState(invoice.shippingCharge);
   const [discountAmount, setDiscountAmount] = useState(invoice.discountAmount);
+  const [customerId, setCustomerId] = useState(invoice.customerId);
   const [customerName, setCustomerName] = useState(invoice.customerName);
   const [customerPhone, setCustomerPhone] = useState(invoice.customerPhone);
   const [customerInstagram, setCustomerInstagram] = useState(
@@ -128,6 +130,8 @@ export function InvoiceEditForm({
         </div>
         <CustomerFields
           customers={customers}
+          customerId={customerId}
+          onCustomerIdChange={setCustomerId}
           customerName={customerName}
           customerPhone={customerPhone}
           customerInstagram={customerInstagram}

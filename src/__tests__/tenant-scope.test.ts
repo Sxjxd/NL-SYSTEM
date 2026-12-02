@@ -27,7 +27,7 @@ describe("scopeTenantArgs", () => {
     expect(scoped.args.data).toEqual({
       invoiceNo: "20260001",
       businessId: "biz_nitro_labs",
-      items: { create: [{ qty: 1 }] },
+      items: { create: [{ qty: 1, businessId: "biz_nitro_labs" }] },
     });
   });
 

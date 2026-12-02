@@ -32,6 +32,7 @@ import type { DatabaseMode } from "@/lib/runtime";
 
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/sales/pre-orders", label: "Pre-orders", icon: PackagePlus },
   { href: "/sales", label: "Sales", icon: Receipt },
   { href: "/customers", label: "Customers", icon: Users },
   { href: "/inventory", label: "Inventory", icon: Boxes },

@@ -38,21 +38,17 @@ export function scopeTenantArgs(
   }
 
   if (operation === "create") {
-    next.data = { ...(asRecord(next.data) ?? {}), businessId };
+    next.data = stampRow(next.data, businessId);
     return { kind: "run", args: next };
   }
 
   if (operation === "createMany") {
-    if (Array.isArray(next.data)) {
-      next.data = next.data.map((row) => ({ ...asRecord(row), businessId }));
-    } else if (next.data && typeof next.data === "object") {
-      next.data = { ...asRecord(next.data), businessId };
-    }
+    next.data = stampRow(next.data, businessId);
     return { kind: "run", args: next };
   }
 
   if (operation === "upsert") {
-    next.create = { ...(next.create ?? {}), businessId };
+    next.create = stampRow(next.create, businessId) as Record<string, unknown>;
     return { kind: "upsert", args: next };
   }
 
@@ -71,4 +67,31 @@ export function ownershipCheckOperations(operation: string) {
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   return value as Record<string, unknown>;
+}
+
+/** Put businessId on a write, including nested creates, so the column default can go. */
+export function stampRow(value: unknown, businessId: string): unknown {
+  if (Array.isArray(value)) return value.map((row) => stampRow(row, businessId));
+  const record = asRecord(value);
+  if (!record) return value;
+  const next: Record<string, unknown> = { ...record, businessId };
+  for (const [key, child] of Object.entries(next)) {
+    if (key === "businessId") continue;
+    const nested = asRecord(child);
+    if (!nested) continue;
+    if ("create" in nested || "createMany" in nested) {
+      next[key] = stampNestedWrite(nested, businessId);
+    }
+  }
+  return next;
+}
+
+function stampNestedWrite(value: Record<string, unknown>, businessId: string) {
+  const next = { ...value };
+  if ("create" in next) next.create = stampRow(next.create, businessId);
+  if ("createMany" in next) {
+    const many = asRecord(next.createMany);
+    if (many) next.createMany = { ...many, data: stampRow(many.data, businessId) };
+  }
+  return next;
 }

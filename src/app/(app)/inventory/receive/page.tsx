@@ -6,15 +6,18 @@ import { Page, PageActions, PageDescription, PageHeader, PageTitle } from "@/com
 import { Table, TBody, THead, TD, TH } from "@/components/ui/table";
 import { formatLkr } from "@/lib/format";
 import { effectiveUnitCost } from "@/lib/costing";
+import { stockPosition } from "@/lib/stock-ledger";
 import { ReceivePurchaseForm } from "./ReceivePurchaseForm";
 
 export const dynamic = "force-dynamic";
 
 function currentStock(variant: {
+  movements?: { qtyDelta: number; reservedDelta: number }[];
   stockIns: { qty: number }[];
   adjustments: { qtyDelta: number }[];
   invoiceItems: { qty: number; invoice: { status: string } }[];
 }) {
+  if (variant.movements) return stockPosition(variant.movements).onHand;
   const received = variant.stockIns.reduce((sum, s) => sum + s.qty, 0);
   const adjusted = variant.adjustments.reduce((sum, a) => sum + a.qtyDelta, 0);
   const sold = variant.invoiceItems.reduce(
@@ -33,6 +36,7 @@ export default async function ReceivePurchasePage() {
         stockIns: { select: { qty: true } },
         adjustments: { select: { qtyDelta: true } },
         invoiceItems: { include: { invoice: { select: { status: true } } } },
+        movements: { select: { qtyDelta: true, reservedDelta: true } },
       },
       orderBy: [{ product: { brand: "asc" } }, { sku: "asc" }],
     }),
@@ -82,6 +86,31 @@ export default async function ReceivePurchasePage() {
           </Button>
         </PageActions>
       </PageHeader>
+
+      {variants.some((variant) => stockPosition(variant.movements).reserved > 0) ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Waiting on the next receipt</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1 text-sm text-zinc-700">
+            {variants
+              .filter((variant) => stockPosition(variant.movements).reserved > 0)
+              .map((variant) => (
+                <div key={variant.id} className="flex justify-between gap-3">
+                  <span>
+                    {variant.sku} · {variant.product.modelName} · {variant.sizeLabel}
+                  </span>
+                  <span className="font-medium">
+                    {stockPosition(variant.movements).reserved} reserved
+                  </span>
+                </div>
+              ))}
+            <p className="pt-2 text-xs text-zinc-500">
+              Units you receive fill these pre-orders first. Anything left is added to the shelf.
+            </p>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader>

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { formatLkr } from "@/lib/format";
 import { invoiceStatsFromRecord } from "@/lib/invoice-queries";
-import { customerSlug } from "@/lib/invoices";
+import { customerContact } from "@/lib/customer-identity";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
@@ -34,6 +34,7 @@ function buildCustomerStats(
       }
 
       return {
+        id: customer.id,
         name: customer.name,
         phone: customer.phone,
         instagramHandle: customer.instagramHandle,
@@ -129,14 +130,17 @@ export default async function CustomersPage({
                 </tr>
               ) : (
                 rows.map((row) => (
-                  <tr key={row.name} className="hover:bg-zinc-50">
+                  <tr key={row.id} className="hover:bg-zinc-50">
                     <TD className="font-medium">
                       <Link prefetch={false}
-                        href={`/customers/${customerSlug(row.name)}`}
+                        href={`/customers/${row.id}`}
                         className="text-zinc-950 hover:underline"
                       >
                         {row.name}
                       </Link>
+                      {customerContact(row) ? (
+                        <div className="text-xs text-zinc-500">{customerContact(row)}</div>
+                      ) : null}
                     </TD>
                     <TD className="text-zinc-600">{row.phone ?? "—"}</TD>
                     <TD className="text-zinc-600">{row.instagramHandle ?? "—"}</TD>

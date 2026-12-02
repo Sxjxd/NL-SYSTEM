@@ -13,7 +13,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Page, PageActions, PageDescription, PageHeader, PageTitle } from "@/components/ui/page";
 import { ArrowLeft, Printer } from "lucide-react";
 import { formatLkr } from "@/lib/format";
-import { customerSlug } from "@/lib/invoices";
+import { customerLabel } from "@/lib/customer-identity";
+import { FulfillmentForm } from "../pre-orders/FulfillmentForm";
 import { cn } from "@/lib/cn";
 import { paymentMethodLabel } from "@/lib/payment-methods";
 import { AddPaymentForm } from "./AddPaymentForm";
@@ -76,6 +77,7 @@ export default async function InvoiceDetailPage({
     }),
     prisma.customer.findMany({
       select: {
+        id: true,
         name: true,
         phone: true,
         instagramHandle: true,
@@ -173,6 +175,11 @@ export default async function InvoiceDetailPage({
             <Badge tone={stats.tone}>{stats.statusLabel}</Badge>
             {inv.isPreOrder ? <Badge tone="info">Pre-order</Badge> : null}
           </div>
+          {inv.isPreOrder ? (
+            <div className="mt-3">
+              <FulfillmentForm invoiceNo={inv.invoiceNo} status={inv.fulfillmentStatus} />
+            </div>
+          ) : null}
           <PageDescription className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
             <span>{inv.issuedDate.toISOString().slice(0, 10)}</span>
             {inv.customer?.name && (
@@ -180,10 +187,10 @@ export default async function InvoiceDetailPage({
                 <span className="text-zinc-300">·</span>
                 <Link
                   prefetch={false}
-                  href={`/customers/${customerSlug(inv.customer.name)}`}
+                  href={`/customers/${inv.customer.id}`}
                   className="hover:underline"
                 >
-                  {inv.customer.name}
+                  {customerLabel(inv.customer)}
                 </Link>
               </>
             )}
@@ -284,6 +291,7 @@ export default async function InvoiceDetailPage({
                 invoice={{
                   invoiceNo: inv.invoiceNo,
                   issuedDate: inv.issuedDate.toISOString().slice(0, 10),
+                  customerId: inv.customer?.id ?? "",
                   customerName: inv.customer?.name ?? "",
                   customerPhone: inv.customer?.phone ?? "",
                   customerInstagram: inv.customer?.instagramHandle ?? "",

@@ -26,6 +26,7 @@ type SaleSku = {
   imageUrl: string | null;
 };
 type CustomerOption = {
+  id: string;
   name: string;
   phone: string | null;
   instagramHandle: string | null;
@@ -50,6 +51,7 @@ export function NewSaleForm({
   ]);
   const [shippingCharge, setShippingCharge] = useState(0);
   const [discountAmount, setDiscountAmount] = useState(0);
+  const [customerId, setCustomerId] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerInstagram, setCustomerInstagram] = useState("");
@@ -60,6 +62,7 @@ export function NewSaleForm({
     setItems([{ sku: first?.sku ?? "", qty: 1, unitPrice: first?.targetPrice ?? 0 }]);
     setShippingCharge(0);
     setDiscountAmount(0);
+    setCustomerId("");
     setCustomerName("");
     setCustomerPhone("");
     setCustomerInstagram("");
@@ -161,9 +164,8 @@ export function NewSaleForm({
 
         {preOrder && (
           <Alert tone="info">
-            <strong>Pre-order mode</strong> — you can invoice any active SKU regardless of current
-            stock. Use this when the customer is paying an advance for items you will source.
-            Stock will go negative until you receive the purchase.
+            <strong>Pre-order mode</strong> — reserve the next shipment. On-hand stock stays as it is.
+            When you receive the purchase, the oldest pre-orders are filled first.
           </Alert>
         )}
 
@@ -188,6 +190,8 @@ export function NewSaleForm({
             </div>
             <CustomerFields
               customers={customers}
+              customerId={customerId}
+              onCustomerIdChange={setCustomerId}
               customerName={customerName}
               customerPhone={customerPhone}
               customerInstagram={customerInstagram}

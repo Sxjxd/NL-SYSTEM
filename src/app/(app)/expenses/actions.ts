@@ -1,6 +1,6 @@
 "use server";
 
-import { prisma } from "@/lib/prisma";
+import { prisma, resolveBusinessId } from "@/lib/prisma";
 import { paymentMethodValues } from "@/lib/payment-methods";
 import { PaymentMethod } from "@prisma/client";
 import { revalidatePath } from "next/cache";
@@ -41,6 +41,7 @@ export async function createExpense(
     const v = parsed.data;
     await prisma.expense.create({
       data: {
+        businessId: await resolveBusinessId(),
         date: new Date(v.date),
         category: v.category.trim(),
         description: v.description.trim(),

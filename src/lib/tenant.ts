@@ -22,6 +22,8 @@ export const TENANT_MODELS = [
   "ReturnRecord",
   "ReturnItem",
   "ExchangeItem",
+  "Location",
+  "InventoryMovement",
   "Counter",
 ] as const;
 
@@ -47,5 +49,7 @@ export const TENANT_DELEGATE: Record<TenantModel, string> = {
   ReturnRecord: "returnRecord",
   ReturnItem: "returnItem",
   ExchangeItem: "exchangeItem",
+  Location: "location",
+  InventoryMovement: "inventoryMovement",
   Counter: "counter",
 };

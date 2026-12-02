@@ -11,6 +11,7 @@ export const variantStockInclude = {
   invoiceItems: {
     select: { qty: true, invoice: { select: { status: true } } },
   },
+  movements: { select: { qtyDelta: true, reservedDelta: true } },
 } satisfies Prisma.VariantInclude;
 
 export const variantStockSelect = {
@@ -25,4 +26,5 @@ export const variantStockSelect = {
   stockIns: variantStockInclude.stockIns,
   adjustments: variantStockInclude.adjustments,
   invoiceItems: variantStockInclude.invoiceItems,
+  movements: variantStockInclude.movements,
 } satisfies Prisma.VariantSelect;

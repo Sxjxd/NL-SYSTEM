@@ -27,7 +27,8 @@ export default async function InventoryPage({
   const variants = await loadVariants(showArchived);
   const rows = computeInventoryRows(variants);
 
-  const totalStock = rows.reduce((sum, r) => sum + Math.max(0, r.currentStock), 0);
+  const totalStock = rows.reduce((sum, r) => sum + Math.max(0, r.onHand), 0);
+  const reservedUnits = rows.reduce((sum, r) => sum + r.reserved, 0);
   const reorderCount = rows.filter(
     (r) => r.active && r.currentStock <= r.reorderPoint,
   ).length;
@@ -39,7 +40,8 @@ export default async function InventoryPage({
         <div>
           <PageTitle>Inventory</PageTitle>
           <PageDescription>
-            {rows.length} SKU{rows.length === 1 ? "" : "s"} • {totalStock} units in stock
+            {rows.length} SKU{rows.length === 1 ? "" : "s"} • {totalStock} on hand
+            {reservedUnits > 0 ? ` • ${reservedUnits} reserved for pre-orders` : ""}
             {reorderCount > 0 ? ` • ${reorderCount} need reorder` : ""}
             {" • "}
             {formatLkr(totalValuation)} on hand
