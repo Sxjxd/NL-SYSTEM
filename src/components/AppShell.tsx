@@ -88,8 +88,16 @@ export function AppShell({
 
           <nav className="flex flex-col gap-1">
             {navItems.map((item) => {
-              const isActive =
-                pathname === item.href || pathname?.startsWith(`${item.href}/`);
+              const path = pathname ?? "";
+              const matches =
+                path === item.href || path.startsWith(`${item.href}/`);
+              const ownedByChild = navItems.some(
+                (other) =>
+                  other.href !== item.href &&
+                  other.href.startsWith(`${item.href}/`) &&
+                  (path === other.href || path.startsWith(`${other.href}/`)),
+              );
+              const isActive = matches && !ownedByChild;
               const Icon = item.icon;
               return (
                 <Link prefetch={false}
