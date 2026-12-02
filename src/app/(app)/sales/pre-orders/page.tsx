@@ -1,37 +1,75 @@
-import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { customerLabel } from "@/lib/customer-identity";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
+import { invoiceFinancials } from "@/lib/invoices";
 import { Page, PageDescription, PageHeader, PageTitle } from "@/components/ui/page";
-import { FulfillmentForm } from "./FulfillmentForm";
+import {
+  ageInDays,
+  phoneLinks,
+  waitingQty,
+  type PreorderStage,
+  type PreorderView,
+} from "@/lib/preorders";
+import { PreorderBoard } from "./PreorderBoard";
 
 export const dynamic = "force-dynamic";
 
-const stageLabel: Record<string, string> = {
-  AWAITING_SHIPMENT: "Awaiting shipment",
-  PREPARING: "Preparing",
-  DISPATCHED: "Dispatched",
-  DELIVERED: "Delivered",
-};
-
 export default async function PreOrdersPage() {
+  const now = new Date();
   const invoices = await prisma.invoice.findMany({
     where: { isPreOrder: true, status: { in: ["ISSUED", "RETURNED"] } },
     include: {
       customer: true,
+      payments: { select: { amount: true, voidedAt: true } },
+      returnRecords: { include: { items: { select: { invoiceItemId: true, qty: true } } } },
       items: {
         include: {
           variant: { include: { product: true } },
-          movements: { select: { reservedDelta: true, qtyDelta: true } },
+          movements: { select: { reservedDelta: true } },
         },
       },
     },
-    orderBy: [{ fulfillmentStatus: "asc" }, { issuedDate: "asc" }],
+    orderBy: { issuedDate: "asc" },
   });
 
-  const open = invoices.filter((invoice) => invoice.fulfillmentStatus !== "DELIVERED");
-  const done = invoices.filter((invoice) => invoice.fulfillmentStatus === "DELIVERED");
+  const orders: PreorderView[] = invoices.map((invoice) => {
+    const financials = invoiceFinancials({
+      status: invoice.status,
+      shippingCharge: invoice.shippingCharge,
+      discountAmount: invoice.discountAmount,
+      items: invoice.items,
+      payments: invoice.payments,
+      returnRecords: invoice.returnRecords,
+    });
+    const links = phoneLinks(invoice.customer?.phone);
+    const slug = encodeURIComponent(invoice.invoiceNo.replace("#", ""));
+    return {
+      id: invoice.id,
+      invoiceNo: invoice.invoiceNo,
+      href: `/sales/${slug}`,
+      customerName: invoice.customer?.name ?? "No customer",
+      phone: invoice.customer?.phone ?? null,
+      instagram: invoice.customer?.instagramHandle ?? null,
+      telHref: links.telHref,
+      whatsappHref: links.whatsappHref,
+      ageDays: ageInDays(invoice.issuedDate, now),
+      stage: invoice.fulfillmentStatus as PreorderStage,
+      revenue: financials.revenue,
+      paid: financials.paid,
+      balance: financials.balance,
+      items: invoice.items.map((item) => {
+        const reserved = item.movements.reduce((sum, movement) => sum + movement.reservedDelta, 0);
+        const variantLabel = [item.variant.sizeLabel, item.variant.color].filter(Boolean).join(" · ");
+        return {
+          id: item.id,
+          title: `${item.variant.product.brand} ${item.variant.product.modelName}`,
+          variantLabel,
+          sku: item.variant.sku,
+          imageUrl: item.variant.imageUrl,
+          qty: item.qty,
+          waiting: waitingQty({ qty: item.qty, reserved }, invoice.fulfillmentStatus),
+        };
+      }),
+    };
+  });
 
   return (
     <Page>
@@ -39,79 +77,11 @@ export default async function PreOrdersPage() {
         <div>
           <PageTitle>Pre-orders</PageTitle>
           <PageDescription>
-            {open.length} waiting. Stock on the shelf is unchanged until a receipt fills these orders,
-            oldest first.
+            Check who is waiting and move the stage in one tap. A receipt still fills the oldest orders first.
           </PageDescription>
         </div>
       </PageHeader>
-
-      {open.length === 0 ? (
-        <Card>
-          <CardContent className="py-8 text-sm text-zinc-500">
-            No open pre-orders. New ones are created from Sales with Pre-order turned on.
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-3">
-          {open.map((invoice) => {
-            const slug = encodeURIComponent(invoice.invoiceNo.replace("#", ""));
-            return (
-              <Card key={invoice.id}>
-                <CardContent className="space-y-3 py-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <Link href={`/sales/${slug}`} className="font-semibold hover:underline">
-                        {invoice.invoiceNo}
-                      </Link>
-                      <div className="text-sm text-zinc-600">
-                        {invoice.customer ? customerLabel(invoice.customer) : "No customer"}
-                      </div>
-                      <div className="text-xs text-zinc-400">
-                        {invoice.issuedDate.toISOString().slice(0, 10)} · {stageLabel[invoice.fulfillmentStatus]}
-                      </div>
-                    </div>
-                    <FulfillmentForm invoiceNo={invoice.invoiceNo} status={invoice.fulfillmentStatus} />
-                  </div>
-                  <ul className="space-y-1 text-sm">
-                    {invoice.items.map((item) => {
-                      const reserved = item.movements.reduce(
-                        (sum, movement) => sum + movement.reservedDelta,
-                        0,
-                      );
-                      const waiting =
-                        reserved > 0
-                          ? reserved
-                          : invoice.fulfillmentStatus === "AWAITING_SHIPMENT"
-                            ? item.qty
-                            : 0;
-                      return (
-                        <li key={item.id} className="flex flex-wrap items-center justify-between gap-2">
-                          <span>
-                            {item.variant.product.brand} {item.variant.product.modelName} · {item.variant.sizeLabel}
-                            {item.variant.color ? ` · ${item.variant.color}` : ""} · {item.variant.sku}
-                          </span>
-                          <span className="text-zinc-600">
-                            {item.qty} ordered
-                            {waiting > 0 ? (
-                              <Badge tone="warning" className="ml-2">{waiting} still waiting</Badge>
-                            ) : (
-                              <Badge tone="success" className="ml-2">Stock allocated</Badge>
-                            )}
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      )}
-
-      {done.length > 0 ? (
-        <p className="text-sm text-zinc-500">{done.length} pre-orders already marked delivered.</p>
-      ) : null}
+      <PreorderBoard orders={orders} />
     </Page>
   );
 }

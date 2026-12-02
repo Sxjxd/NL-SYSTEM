@@ -14,7 +14,7 @@ import { Page, PageActions, PageDescription, PageHeader, PageTitle } from "@/com
 import { ArrowLeft, Printer } from "lucide-react";
 import { formatLkr } from "@/lib/format";
 import { customerLabel } from "@/lib/customer-identity";
-import { FulfillmentForm } from "../pre-orders/FulfillmentForm";
+import { StageControl } from "../pre-orders/StageControl";
 import { cn } from "@/lib/cn";
 import { paymentMethodLabel } from "@/lib/payment-methods";
 import { AddPaymentForm } from "./AddPaymentForm";
@@ -177,7 +177,7 @@ export default async function InvoiceDetailPage({
           </div>
           {inv.isPreOrder ? (
             <div className="mt-3">
-              <FulfillmentForm invoiceNo={inv.invoiceNo} status={inv.fulfillmentStatus} />
+              <StageControl invoiceNo={inv.invoiceNo} status={inv.fulfillmentStatus} />
             </div>
           ) : null}
           <PageDescription className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
