@@ -13,6 +13,7 @@ import { formatLkr } from "@/lib/format";
 import { safeInt } from "@/lib/forms";
 import { cn } from "@/lib/cn";
 import { paymentMethodOptions } from "@/lib/payment-methods";
+import { salesChannelLabels } from "@/lib/sales-channel";
 import { Plus, Trash2, PackageSearch } from "lucide-react";
 import { toast } from "sonner";
 import { createSale, type SaleActionState } from "./actions";
@@ -371,6 +372,17 @@ export function NewSaleForm({
               value={discountAmount}
               onChange={(e) => setDiscountAmount(safeInt(e.target.value, 0))}
             />
+          </div>
+          <div className="md:col-span-2">
+            <Label>Where the sale came from</Label>
+            <Select name="salesChannel" defaultValue="">
+              <option value="">Not recorded</option>
+              {Object.entries(salesChannelLabels).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </Select>
           </div>
           <div className="md:col-span-2">
             <Label>Invoice payment option</Label>

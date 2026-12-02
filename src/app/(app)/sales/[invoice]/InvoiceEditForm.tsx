@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/select";
 import { formatLkr } from "@/lib/format";
 import { safeInt } from "@/lib/forms";
 import { paymentMethodOptions, type PaymentMethodValue } from "@/lib/payment-methods";
+import { salesChannelLabels } from "@/lib/sales-channel";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { updateInvoice } from "./actions";
@@ -33,6 +34,7 @@ type InvoiceEditFormProps = {
     shippingCharge: number;
     discountAmount: number;
     preferredPaymentMethod: PaymentMethodValue;
+    salesChannel: string;
     notes: string;
     status: string;
     items: EditableItem[];
@@ -172,6 +174,17 @@ export function InvoiceEditForm({
           <div className="flex h-10 items-center rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm font-semibold">
             {formatLkr(totals.balance)}
           </div>
+        </div>
+        <div className="md:col-span-2">
+          <Label>Where the sale came from</Label>
+          <Select name="salesChannel" defaultValue={invoice.salesChannel} disabled={disabled}>
+            <option value="">Not recorded</option>
+            {Object.entries(salesChannelLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </Select>
         </div>
         <div className="md:col-span-2">
           <Label>Invoice payment option</Label>

@@ -17,7 +17,7 @@ export function THead({
   return (
     <thead
       className={cn(
-        "sticky top-0 z-10 bg-zinc-50/95 text-left text-[11px] font-medium uppercase tracking-wide text-zinc-500 backdrop-blur-sm",
+        "sticky top-0 z-10 bg-zinc-50 text-left text-[11px] font-medium uppercase tracking-wide text-zinc-600",
         className,
       )}
       {...props}

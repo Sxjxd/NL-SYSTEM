@@ -14,6 +14,7 @@ import {
   reverseItemMovements,
 } from "@/lib/stock-post";
 import { paymentMethodValues } from "@/lib/payment-methods";
+import { parseSalesChannel } from "@/lib/sales-channel";
 import { availableReturnQty } from "@/lib/returns";
 import { PaymentMethod } from "@prisma/client";
 import { revalidatePath } from "next/cache";
@@ -65,6 +66,7 @@ const updateInvoiceSchema = z.object({
   shippingCharge: optionalMoney(z.coerce.number().int().nonnegative()),
   discountAmount: optionalMoney(z.coerce.number().int().nonnegative()),
   preferredPaymentMethod: z.enum(paymentMethods),
+  salesChannel: z.string().optional(),
   items: z.array(invoiceItemSchema).min(1),
   notes: optionalText(500),
 });
@@ -429,6 +431,7 @@ export async function updateInvoice(
     shippingCharge: formData.get("shippingCharge"),
     discountAmount: formData.get("discountAmount"),
     preferredPaymentMethod: formData.get("preferredPaymentMethod"),
+    salesChannel: formData.get("salesChannel") || undefined,
     notes: formData.get("notes"),
     items,
   });
@@ -587,6 +590,7 @@ export async function updateInvoice(
           shippingCharge,
           discountAmount,
           preferredPaymentMethod: v.preferredPaymentMethod as PaymentMethod,
+          salesChannel: parseSalesChannel(v.salesChannel),
           notes: v.notes?.trim() || null,
           items: {
             deleteMany: {},

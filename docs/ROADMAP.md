@@ -80,6 +80,10 @@ The bullets below are the original phase.
 
 ## Phase 4 — Sales and profit the owner can read
 
+**This is the current change.** One Sales & profit page replaces the old all-time report. It uses the same invoice math as the sales screen. Apply `prisma/migrations/20261202220000_sales_channel/migration.sql` before deploying if it is not already on the database. It adds an optional sales channel, a Card payment method, and three indexes. Old invoices stay unassigned. Check with `scripts/verify-sales-report.sql`.
+
+The bullets below are the original phase.
+
 - One report pack: revenue, cost, gross profit, expenses, net, cash collected, refunds, outstanding deposits. Split by in-stock versus pre-order, and by brand.
 - Low stock uses the reorder point (already on the SKU) minus incoming purchase-order quantity.
 - CSV export stays, scoped to the business, including voided payments (already exported).

@@ -1,6 +1,7 @@
 export const paymentMethodValues = [
   "BANK",
   "CASH",
+  "CARD",
   "COD",
   "TRANSFER",
   "KOKO",
@@ -12,6 +13,7 @@ export type PaymentMethodValue = (typeof paymentMethodValues)[number];
 export const paymentMethodLabels: Record<PaymentMethodValue, string> = {
   BANK: "Bank transfer",
   CASH: "Cash",
+  CARD: "Card",
   COD: "Cash on delivery",
   TRANSFER: "Transfer",
   KOKO: "KOKO Pay (3 installments)",

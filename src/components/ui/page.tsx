@@ -29,7 +29,7 @@ export function PageTitle({
 }: React.HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h1
-      className={cn("text-lg font-semibold tracking-[-0.02em] text-zinc-950", className)}
+      className={cn("text-xl font-semibold tracking-[-0.02em] text-zinc-950", className)}
       {...props}
     />
   );

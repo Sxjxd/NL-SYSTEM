@@ -8,6 +8,7 @@ import { lockInvoiceSequence, lockStockParticipants } from "@/lib/locks";
 import { resolveCustomer } from "@/lib/resolve-customer";
 import { onHandQty, postSaleOrReservation } from "@/lib/stock-post";
 import { paymentMethodValues } from "@/lib/payment-methods";
+import { parseSalesChannel } from "@/lib/sales-channel";
 import { PaymentMethod } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -194,6 +195,7 @@ export async function createSale(
           shippingCharge,
           discountAmount,
           preferredPaymentMethod: v.preferredPaymentMethod as PaymentMethod,
+          salesChannel: parseSalesChannel(formData.get("salesChannel")),
           isPreOrder,
           fulfillmentStatus: isPreOrder ? "AWAITING_SHIPMENT" : "DELIVERED",
           customerId: customer.id,
