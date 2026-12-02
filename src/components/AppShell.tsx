@@ -9,6 +9,7 @@ import {
   BarChart3,
   Boxes,
   ChevronRight,
+  ClipboardList,
   CreditCard,
   Database,
   FileBarChart,
@@ -35,6 +36,7 @@ const navItems = [
   { href: "/sales/pre-orders", label: "Pre-orders", icon: PackagePlus },
   { href: "/sales", label: "Sales", icon: Receipt },
   { href: "/customers", label: "Customers", icon: Users },
+  { href: "/inventory/purchase-orders", label: "Purchases", icon: ClipboardList },
   { href: "/inventory", label: "Inventory", icon: Boxes },
   { href: "/reports", label: "Reports", icon: FileBarChart },
   { href: "/expenses", label: "Expenses", icon: CreditCard },
@@ -89,8 +91,7 @@ export function AppShell({
           <nav className="flex flex-col gap-1">
             {navItems.map((item) => {
               const path = pathname ?? "";
-              const matches =
-                path === item.href || path.startsWith(`${item.href}/`);
+              const matches = path === item.href || path.startsWith(`${item.href}/`);
               const ownedByChild = navItems.some(
                 (other) =>
                   other.href !== item.href &&

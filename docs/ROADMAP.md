@@ -69,6 +69,10 @@ Do not create a second business before this phase. Global uniqueness and the col
 
 ## Phase 3 — Purchases, deposits, deliveries
 
+**This is the current change.** Apply `prisma/migrations/20261202190000_purchase_orders/migration.sql` in one transaction before deploying. It adds purchase orders, supplier payments, and delivery fields. It does not rewrite existing sales or stock. Check with `scripts/verify-purchase-orders.sql`. Customer name identity and the pre-order screen redesign are already done or sitting in a separate pull request.
+
+The bullets below are the original phase.
+
 - Suppliers get purchase orders: lines, expected arrival date, partial receipts. A receipt creates the stock movement and keeps the link.
 - Deposits stay as payments. The balance due is what it is today. Add a deposit flag or type so a pre-order deposit is obvious on the invoice and in cash reports.
 - Deliveries: pending, shipped, collected, with a date. Status changes do not delete the order.

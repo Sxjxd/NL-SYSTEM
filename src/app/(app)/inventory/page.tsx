@@ -68,6 +68,9 @@ export default async function InventoryPage({
           <Button asChild variant="outline" size="sm">
             <Link prefetch={false} href="/inventory/new">Add SKU</Link>
           </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link prefetch={false} href="/inventory/purchase-orders">Purchase orders</Link>
+          </Button>
           <Button asChild size="sm">
             <Link prefetch={false} href="/inventory/receive">Receive purchase</Link>
           </Button>

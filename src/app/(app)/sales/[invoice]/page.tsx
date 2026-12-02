@@ -15,6 +15,7 @@ import { ArrowLeft, Printer } from "lucide-react";
 import { formatLkr } from "@/lib/format";
 import { customerLabel } from "@/lib/customer-identity";
 import { StageControl } from "../pre-orders/StageControl";
+import { DeliveryPanel } from "./DeliveryPanel";
 import { cn } from "@/lib/cn";
 import { paymentMethodLabel } from "@/lib/payment-methods";
 import { AddPaymentForm } from "./AddPaymentForm";
@@ -259,6 +260,26 @@ export default async function InvoiceDetailPage({
           </Button>
         </PageActions>
       </PageHeader>
+
+      <div className="rounded-2xl border border-zinc-200 bg-white p-4">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-sm font-semibold">Delivery</h2>
+          <p className="text-xs text-zinc-500">
+            {stats.paid > 0 && stats.balance > 0
+              ? `Deposit ${formatLkr(stats.paid)} · ${formatLkr(stats.balance)} still due`
+              : stats.balance <= 0
+                ? "Paid in full"
+                : `${formatLkr(stats.balance)} due`}
+          </p>
+        </div>
+        <DeliveryPanel
+          invoiceNo={inv.invoiceNo}
+          courier={inv.courier ?? ""}
+          trackingNumber={inv.trackingNumber ?? ""}
+          dispatchedAt={inv.dispatchedAt?.toISOString().slice(0, 10) ?? ""}
+          deliveredAt={inv.deliveredAt?.toISOString().slice(0, 10) ?? ""}
+        />
+      </div>
 
       <InvoiceDetailTabs
         stats={{
