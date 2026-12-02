@@ -16,12 +16,11 @@ export default function AppError({
     console.error(error);
   }, [error]);
 
-  const message =
-    error.message?.includes("Can't reach database") ||
-    error.message?.includes("connect")
+  const message = error.message?.includes("tenant foundation")
+    ? "The database is missing the latest shop setup. Apply the tenant migration, then try again."
+    : error.message?.includes("Can't reach database") || error.message?.includes("connect")
       ? "Could not reach the database. Check your connection and Supabase status, then try again."
-      : error.message?.trim() ||
-        "Something went wrong while loading this page.";
+      : error.message?.trim() || "Something went wrong while loading this page.";
 
   return (
     <Page>

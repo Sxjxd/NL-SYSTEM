@@ -2,13 +2,14 @@
 
 import { prisma } from "@/lib/prisma";
 import { effectiveUnitCost } from "@/lib/costing";
-import { invoiceFinancials, invoiceFinancialsFromRecord } from "@/lib/invoices";
+import { toActionError } from "@/lib/errors";
+import { currentStock } from "@/lib/inventory";
+import { invoiceFinancials, invoiceFinancialsFromRecord, sumActivePayments } from "@/lib/invoices";
 import { toReturnRecordInput } from "@/lib/invoice-queries";
+import { lockStockParticipants } from "@/lib/locks";
 import { paymentMethodValues } from "@/lib/payment-methods";
-import {
-  availableReturnQty,
-  type ReturnRecordInput,
-} from "@/lib/returns";
+import { adjustmentsForFullReturnStatus, CUSTOMER_RETURN_REASON } from "@/lib/return-stock";
+import { availableReturnQty } from "@/lib/returns";
 import { PaymentMethod } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -115,37 +116,11 @@ function invoiceLookup(invoiceNo: string) {
   };
 }
 
-function currentStockForVariant(variant: {
-  stockIns: { qty: number }[];
-  adjustments: { qtyDelta: number }[];
-  invoiceItems: { qty: number; invoice: { status: string } }[];
-}) {
-  const received = variant.stockIns.reduce((sum, stock) => sum + stock.qty, 0);
-  const adjusted = variant.adjustments.reduce((sum, adj) => sum + adj.qtyDelta, 0);
-  const sold = variant.invoiceItems.reduce(
-    (sum, item) => sum + (item.invoice.status === "ISSUED" ? item.qty : 0),
-    0,
-  );
-  return received + adjusted - sold;
-}
-
-function invoiceNetTotal(invoice: {
-  status: string;
-  shippingCharge: number;
-  discountAmount: number;
-  items: { id: string; qty: number; unitPrice: number; unitCostAtSale: number }[];
-  payments?: { amount: number }[];
-  returnRecords: ReturnRecordInput[];
-}) {
-  return invoiceFinancialsFromRecord({
-    status: invoice.status,
-    shippingCharge: invoice.shippingCharge,
-    discountAmount: invoice.discountAmount,
-    items: invoice.items,
-    payments: invoice.payments ?? [],
-    returnRecords: invoice.returnRecords,
-  }).revenue;
-}
+const variantStockInclude = {
+  stockIns: true,
+  adjustments: true,
+  invoiceItems: { include: { invoice: { select: { status: true } } } },
+} as const;
 
 function revalidateInvoicePaths(invoiceParam: string) {
   revalidatePath(`/sales/${encodeURIComponent(invoiceParam)}`);
@@ -172,40 +147,49 @@ export async function addPayment(
 
   const v = parsed.data;
   const { invoiceParam, where } = invoiceLookup(v.invoiceNo);
-  const invoice = await prisma.invoice.findFirst({
-    where,
-    include: {
-      items: true,
-      payments: true,
-      returnRecords: { include: { items: true } },
-    },
-  });
-  if (!invoice) return { error: "Invoice not found." };
-  if (invoice.status !== "ISSUED") {
-    return { error: "Payments can only be added to issued invoices." };
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      const peek = await tx.invoice.findFirst({ where, select: { id: true } });
+      if (!peek) throw new Error("Invoice not found.");
+      await lockStockParticipants(tx, { invoiceId: peek.id, variantIds: [] });
+
+      const invoice = await tx.invoice.findFirst({
+        where: { id: peek.id },
+        include: {
+          items: true,
+          payments: true,
+          returnRecords: { include: { items: true } },
+        },
+      });
+      if (!invoice) throw new Error("Invoice not found.");
+      if (invoice.status !== "ISSUED") {
+        throw new Error("Payments can only be added to issued invoices.");
+      }
+
+      const returnRecords = toReturnRecordInput(invoice.returnRecords);
+      const financials = invoiceFinancialsFromRecord({
+        ...invoice,
+        returnRecords,
+      });
+      const balance = Math.max(0, financials.balance);
+      if (v.amount > balance) {
+        throw new Error(`Payment exceeds remaining balance (${balance} LKR).`);
+      }
+
+      await tx.payment.create({
+        data: {
+          invoiceId: invoice.id,
+          date: new Date(v.date),
+          method: v.method as PaymentMethod,
+          amount: v.amount,
+          reference: v.reference?.trim() || null,
+        },
+      });
+    });
+  } catch (error) {
+    return { error: toActionError(error, "Could not add payment. Please try again.") };
   }
-
-  const returnRecords = toReturnRecordInput(invoice.returnRecords);
-  const financials = invoiceFinancialsFromRecord({
-    ...invoice,
-    returnRecords,
-  });
-  // Collectable balance only — refund-due (negative) means no more payments.
-  const balance = Math.max(0, financials.balance);
-
-  if (v.amount > balance) {
-    return { error: `Payment exceeds remaining balance (${balance} LKR).` };
-  }
-
-  await prisma.payment.create({
-    data: {
-      invoiceId: invoice.id,
-      date: new Date(v.date),
-      method: v.method as PaymentMethod,
-      amount: v.amount,
-      reference: v.reference?.trim() || null,
-    },
-  });
 
   revalidateInvoicePaths(invoiceParam);
   return { ok: true };
@@ -230,8 +214,18 @@ export async function setInvoiceStatus(
 
   try {
     await prisma.$transaction(async (tx) => {
-      const invoice = await tx.invoice.findFirst({
+      const peek = await tx.invoice.findFirst({
         where,
+        select: { id: true, items: { select: { variantId: true } } },
+      });
+      if (!peek) throw new Error("Invoice not found.");
+      await lockStockParticipants(tx, {
+        invoiceId: peek.id,
+        variantIds: peek.items.map((item) => item.variantId),
+      });
+
+      const invoice = await tx.invoice.findFirst({
+        where: { id: peek.id },
         include: {
           items: { include: { variant: true } },
           returnRecords: { include: { items: true } },
@@ -246,10 +240,46 @@ export async function setInvoiceStatus(
       }
 
       if (parsed.data.status === "RETURNED" && invoice.status === "ISSUED") {
-        // Stock model: ISSUED lines deduct; CANCELLED/RETURNED stop deducting.
-        // Do NOT also create restock adjustments here — that would double-count
-        // inventory. Goods returns with restock belong on the Returns tab while
-        // the invoice stays ISSUED.
+        // RETURNED stops deducting the sale. Balance prior partial restocks
+        // and "do not restock" lines before that happens, or stock drifts.
+        const itemById = new Map(invoice.items.map((item) => [item.id, item]));
+        const priorReturnItems = invoice.returnRecords.flatMap((record) =>
+          record.items.flatMap((item) => {
+            const invoiceItem = itemById.get(item.invoiceItemId);
+            if (!invoiceItem) return [];
+            return [
+              {
+                variantId: invoiceItem.variantId,
+                qty: item.qty,
+                restock: item.restock,
+              },
+            ];
+          }),
+        );
+        const priorRestockAdjustments = await tx.stockAdjustment.findMany({
+          where: {
+            reason: CUSTOMER_RETURN_REASON,
+            notes: `Return on ${invoice.invoiceNo}`,
+            qtyDelta: { gt: 0 },
+          },
+          select: { variantId: true, qtyDelta: true },
+        });
+        const fixes = adjustmentsForFullReturnStatus({
+          invoiceNo: invoice.invoiceNo,
+          priorReturnItems,
+          priorRestockAdjustments,
+        });
+        for (const fix of fixes) {
+          await tx.stockAdjustment.create({
+            data: {
+              variantId: fix.variantId,
+              qtyDelta: fix.qtyDelta,
+              reason: fix.reason,
+              notes: fix.notes,
+            },
+          });
+        }
+
         const returnRecords = toReturnRecordInput(invoice.returnRecords);
         const lines = invoice.items.flatMap((item) => {
           const qty = availableReturnQty(item.id, item.qty, returnRecords);
@@ -276,7 +306,7 @@ export async function setInvoiceStatus(
           );
         }
         const paid = await tx.payment.aggregate({
-          where: { invoiceId: invoice.id },
+          where: { invoiceId: invoice.id, voidedAt: null },
           _sum: { amount: true },
         });
         const refunded = invoice.returnRecords.reduce(
@@ -298,10 +328,7 @@ export async function setInvoiceStatus(
     });
   } catch (error) {
     return {
-      error:
-        error instanceof Error
-          ? error.message
-          : "Could not update invoice status.",
+      error: toActionError(error, "Could not update invoice status."),
     };
   }
 
@@ -322,8 +349,18 @@ export async function voidInvoice(
 
   try {
     await prisma.$transaction(async (tx) => {
-      const invoice = await tx.invoice.findFirst({
+      const peek = await tx.invoice.findFirst({
         where,
+        select: { id: true, items: { select: { variantId: true } } },
+      });
+      if (!peek) throw new Error("Invoice not found.");
+      await lockStockParticipants(tx, {
+        invoiceId: peek.id,
+        variantIds: peek.items.map((item) => item.variantId),
+      });
+
+      const invoice = await tx.invoice.findFirst({
+        where: { id: peek.id },
         include: {
           payments: true,
           returnRecords: true,
@@ -338,7 +375,7 @@ export async function voidInvoice(
           "This invoice has returns. Voiding would leave restocked inventory incorrect. Use the Returns tab instead.",
         );
       }
-      const paid = invoice.payments.reduce((sum, payment) => sum + payment.amount, 0);
+      const paid = sumActivePayments(invoice.payments);
       const refunded = invoice.returnRecords.reduce(
         (sum, record) => sum + record.refundAmount,
         0,
@@ -357,7 +394,7 @@ export async function voidInvoice(
   } catch (error) {
     return {
       error:
-        error instanceof Error ? error.message : "Could not void invoice.",
+        toActionError(error, "Could not void invoice."),
     };
   }
 
@@ -416,8 +453,33 @@ export async function updateInvoice(
 
   try {
     await prisma.$transaction(async (tx) => {
-      const invoice = await tx.invoice.findFirst({
+      const peek = await tx.invoice.findFirst({
         where,
+        select: { id: true, items: { select: { variantId: true } } },
+      });
+      if (!peek) throw new Error("Invoice not found.");
+
+      const skus = [...new Set(v.items.map((item) => item.sku.trim()))];
+      const skuRows = await tx.variant.findMany({
+        where: { sku: { in: skus }, active: true },
+        select: { id: true, sku: true },
+      });
+      if (skuRows.length !== skus.length) {
+        const found = new Set(skuRows.map((row) => row.sku));
+        const missing = skus.find((sku) => !found.has(sku));
+        throw new Error(`Unknown or archived SKU: ${missing ?? skus[0]}`);
+      }
+
+      await lockStockParticipants(tx, {
+        invoiceId: peek.id,
+        variantIds: [
+          ...peek.items.map((item) => item.variantId),
+          ...skuRows.map((row) => row.id),
+        ],
+      });
+
+      const invoice = await tx.invoice.findFirst({
+        where: { id: peek.id },
         include: {
           items: { include: { variant: true } },
           payments: true,
@@ -437,7 +499,7 @@ export async function updateInvoice(
         );
       }
 
-      const paid = invoice.payments.reduce((sum, payment) => sum + payment.amount, 0);
+      const paid = sumActivePayments(invoice.payments);
       if (paid > newTotal) {
         throw new Error(
           "Payments already collected exceed the new total. Adjust payments first.",
@@ -455,14 +517,9 @@ export async function updateInvoice(
         create: { name: v.customerName.trim(), ...customerFields.create },
       });
 
-      const skus = [...new Set(v.items.map((item) => item.sku.trim()))];
       const variants = await tx.variant.findMany({
-        where: { sku: { in: skus }, active: true },
-        include: {
-          stockIns: true,
-          adjustments: true,
-          invoiceItems: { include: { invoice: { select: { status: true } } } },
-        },
+        where: { id: { in: skuRows.map((row) => row.id) }, active: true },
+        include: variantStockInclude,
       });
       const bySku = new Map(variants.map((variant) => [variant.sku, variant]));
       for (const sku of skus) {
@@ -489,7 +546,7 @@ export async function updateInvoice(
         const variant = bySku.get(sku)!;
         const alreadyIssued = currentIssuedQty.get(sku) ?? 0;
         const available = Math.max(
-          currentStockForVariant(variant) + alreadyIssued,
+          currentStock(variant) + alreadyIssued,
           alreadyIssued,
         );
         if (requested > available) {
@@ -546,9 +603,7 @@ export async function updateInvoice(
   } catch (error) {
     return {
       error:
-        error instanceof Error
-          ? error.message
-          : "Could not update invoice. Please check the details.",
+        toActionError(error, "Could not update invoice. Please check the details."),
     };
   }
 
@@ -572,41 +627,55 @@ export async function updatePayment(
 
   const v = parsed.data;
   const { invoiceParam, where } = invoiceLookup(v.invoiceNo);
-  const invoice = await prisma.invoice.findFirst({
-    where,
-    include: {
-      items: true,
-      payments: true,
-      returnRecords: { include: { items: true } },
-    },
-  });
-  if (!invoice) return { error: "Invoice not found." };
-  if (invoice.status !== "ISSUED") {
-    return { error: "Payments can only be edited on issued invoices." };
-  }
 
-  const returnRecords = toReturnRecordInput(invoice.returnRecords);
-  const financials = invoiceFinancialsFromRecord({
-    ...invoice,
-    payments: invoice.payments.filter((payment) => payment.id !== v.paymentId),
-    returnRecords,
-  });
-  const maxCollectable = Math.max(0, financials.balance);
-  if (v.amount > maxCollectable) {
-    return {
-      error: `Payment total cannot exceed remaining balance (${maxCollectable} LKR).`,
-    };
-  }
+  try {
+    await prisma.$transaction(async (tx) => {
+      const peek = await tx.invoice.findFirst({ where, select: { id: true } });
+      if (!peek) throw new Error("Invoice not found.");
+      await lockStockParticipants(tx, { invoiceId: peek.id, variantIds: [] });
 
-  await prisma.payment.update({
-    where: { id: v.paymentId },
-    data: {
-      date: new Date(v.date),
-      method: v.method as PaymentMethod,
-      amount: v.amount,
-      reference: v.reference?.trim() || null,
-    },
-  });
+      const invoice = await tx.invoice.findFirst({
+        where: { id: peek.id },
+        include: {
+          items: true,
+          payments: true,
+          returnRecords: { include: { items: true } },
+        },
+      });
+      if (!invoice) throw new Error("Invoice not found.");
+      if (invoice.status !== "ISSUED") {
+        throw new Error("Payments can only be edited on issued invoices.");
+      }
+      const target = invoice.payments.find((payment) => payment.id === v.paymentId);
+      if (!target) throw new Error("Payment not found.");
+      if (target.voidedAt) throw new Error("Removed payments cannot be edited.");
+
+      const returnRecords = toReturnRecordInput(invoice.returnRecords);
+      const financials = invoiceFinancialsFromRecord({
+        ...invoice,
+        payments: invoice.payments.filter((payment) => payment.id !== v.paymentId),
+        returnRecords,
+      });
+      const maxCollectable = Math.max(0, financials.balance);
+      if (v.amount > maxCollectable) {
+        throw new Error(
+          `Payment total cannot exceed remaining balance (${maxCollectable} LKR).`,
+        );
+      }
+
+      await tx.payment.update({
+        where: { id: v.paymentId },
+        data: {
+          date: new Date(v.date),
+          method: v.method as PaymentMethod,
+          amount: v.amount,
+          reference: v.reference?.trim() || null,
+        },
+      });
+    });
+  } catch (error) {
+    return { error: toActionError(error, "Could not update payment. Please try again.") };
+  }
 
   revalidateInvoicePaths(invoiceParam);
   return { ok: true };
@@ -625,15 +694,33 @@ export async function deletePayment(
   }
 
   try {
-    const { invoiceParam } = invoiceLookup(parsed.data.invoiceNo);
-    await prisma.payment.delete({ where: { id: parsed.data.paymentId } });
+    const { invoiceParam, where } = invoiceLookup(parsed.data.invoiceNo);
+    await prisma.$transaction(async (tx) => {
+      const invoice = await tx.invoice.findFirst({
+        where,
+        select: {
+          id: true,
+          status: true,
+          payments: { where: { id: parsed.data.paymentId } },
+        },
+      });
+      if (!invoice) throw new Error("Invoice not found.");
+      if (invoice.status !== "ISSUED") {
+        throw new Error("Payments can only be removed from issued invoices.");
+      }
+      const payment = invoice.payments[0];
+      if (!payment) throw new Error("Payment not found.");
+      if (payment.voidedAt) throw new Error("Payment is already removed.");
+      await lockStockParticipants(tx, { invoiceId: invoice.id, variantIds: [] });
+      await tx.payment.update({
+        where: { id: payment.id },
+        data: { voidedAt: new Date() },
+      });
+    });
     revalidateInvoicePaths(invoiceParam);
   } catch (error) {
     return {
-      error:
-        error instanceof Error
-          ? error.message
-          : "Could not delete payment. Please try again.",
+      error: toActionError(error, "Could not remove payment. Please try again."),
     };
   }
 
@@ -708,8 +795,36 @@ export async function processReturn(
 
   try {
     await prisma.$transaction(async (tx) => {
-      const invoice = await tx.invoice.findFirst({
+      const peek = await tx.invoice.findFirst({
         where,
+        select: { id: true, items: { select: { variantId: true } } },
+      });
+      if (!peek) throw new Error("Invoice not found.");
+
+      const exchangeSkus = [...new Set(v.exchanges.map((line) => line.sku.trim()))];
+      const exchangeIds =
+        exchangeSkus.length === 0
+          ? []
+          : await tx.variant.findMany({
+              where: { sku: { in: exchangeSkus }, active: true },
+              select: { id: true, sku: true },
+            });
+      if (exchangeIds.length !== exchangeSkus.length) {
+        const found = new Set(exchangeIds.map((row) => row.sku));
+        const missing = exchangeSkus.find((sku) => !found.has(sku));
+        throw new Error(`Unknown or archived SKU: ${missing ?? exchangeSkus[0]}`);
+      }
+
+      await lockStockParticipants(tx, {
+        invoiceId: peek.id,
+        variantIds: [
+          ...peek.items.map((item) => item.variantId),
+          ...exchangeIds.map((row) => row.id),
+        ],
+      });
+
+      const invoice = await tx.invoice.findFirst({
+        where: { id: peek.id },
         include: {
           items: { include: { variant: true } },
           payments: true,
@@ -739,19 +854,12 @@ export async function processReturn(
         }
       }
 
-      const exchangeSkus = [...new Set(v.exchanges.map((line) => line.sku.trim()))];
       const exchangeVariants =
-        exchangeSkus.length === 0
+        exchangeIds.length === 0
           ? []
           : await tx.variant.findMany({
-              where: { sku: { in: exchangeSkus }, active: true },
-              include: {
-                stockIns: true,
-                adjustments: true,
-                invoiceItems: {
-                  include: { invoice: { select: { status: true } } },
-                },
-              },
+              where: { id: { in: exchangeIds.map((row) => row.id) }, active: true },
+              include: variantStockInclude,
             });
       const bySku = new Map(exchangeVariants.map((variant) => [variant.sku, variant]));
       for (const sku of exchangeSkus) {
@@ -777,7 +885,7 @@ export async function processReturn(
       for (const [sku, requested] of exchangeQty) {
         const variant = bySku.get(sku)!;
         const available =
-          currentStockForVariant(variant) + (pendingRestockBySku.get(sku) ?? 0);
+          currentStock(variant) + (pendingRestockBySku.get(sku) ?? 0);
         if (requested > available) {
           throw new Error(
             `${sku} has only ${available} in stock for exchange.`,
@@ -789,7 +897,7 @@ export async function processReturn(
         throw new Error("Select a refund method when recording a refund amount.");
       }
 
-      const paid = invoice.payments.reduce((sum, payment) => sum + payment.amount, 0);
+      const paid = sumActivePayments(invoice.payments);
       const alreadyRefunded = returnRecords.reduce(
         (sum, record) => sum + record.refundAmount,
         0,
@@ -831,7 +939,7 @@ export async function processReturn(
           data: {
             variantId: invoiceItem.variantId,
             qtyDelta: returnItem.qty,
-            reason: "Customer return",
+            reason: CUSTOMER_RETURN_REASON,
             notes: `Return on ${invoice.invoiceNo}`,
           },
         });
@@ -907,9 +1015,7 @@ export async function processReturn(
   } catch (error) {
     return {
       error:
-        error instanceof Error
-          ? error.message
-          : "Could not process return. Please check the details.",
+        toActionError(error, "Could not process return. Please check the details."),
     };
   }
 

@@ -34,6 +34,23 @@ describe("invoiceFinancials", () => {
     expect(result.derivedStatus).toBe("PENDING");
   });
 
+  it("ignores removed payments when calculating the balance", () => {
+    const result = invoiceFinancials({
+      status: "ISSUED",
+      shippingCharge: 0,
+      discountAmount: 0,
+      items: [makeItem("i1", 1, 10000, 6000)],
+      payments: [
+        { amount: 10000, voidedAt: new Date("2026-02-01") },
+        { amount: 4000, voidedAt: null },
+      ],
+    });
+
+    expect(result.paid).toBe(4000);
+    expect(result.balance).toBe(6000);
+    expect(result.derivedStatus).toBe("PENDING");
+  });
+
   it("marks invoice as COMPLETED when fully paid", () => {
     const result = invoiceFinancials({
       status: "ISSUED",

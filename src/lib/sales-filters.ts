@@ -63,7 +63,10 @@ export function buildSalesInvoiceWhere(
   if (filters.payMethod !== "all") {
     clauses.push({
       payments: {
-        some: { method: filters.payMethod as PaymentMethodValue },
+        some: {
+          method: filters.payMethod as PaymentMethodValue,
+          voidedAt: null,
+        },
       },
     });
   }

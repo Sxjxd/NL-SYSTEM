@@ -371,18 +371,19 @@ export default async function PrintableInvoicePage({
               </thead>
               <tbody>
                 {inv.payments.map((payment) => (
-                  <tr key={payment.id}>
+                  <tr key={payment.id} className={payment.voidedAt ? "text-zinc-400" : undefined}>
                     <td className="border-b border-zinc-100 px-3 py-2 text-zinc-700">
                       {payment.date.toISOString().slice(0, 10)}
                     </td>
                     <td className="border-b border-zinc-100 px-3 py-2 text-zinc-700">
                       {paymentMethodLabel(payment.method)}
+                      {payment.voidedAt ? " (removed)" : ""}
                     </td>
                     <td className="border-b border-zinc-100 px-3 py-2 text-zinc-600">
                       {payment.reference || "—"}
                     </td>
                     <td className="border-b border-zinc-100 px-3 py-2 text-right font-medium tabular-nums text-zinc-950">
-                      {formatLkr(payment.amount)}
+                      {payment.voidedAt ? "—" : formatLkr(payment.amount)}
                     </td>
                   </tr>
                 ))}

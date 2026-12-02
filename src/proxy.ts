@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionFromCookie } from "@/lib/auth";
+import { readSessionUsername } from "@/lib/session-token";
 
 const PUBLIC_PATHS = ["/login", "/api/auth/login", "/api/auth/logout"];
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Allow public paths and static assets through
   if (
     PUBLIC_PATHS.some((p) => pathname.startsWith(p)) ||
     pathname.startsWith("/_next") ||
@@ -15,13 +14,19 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Skip auth entirely if AUTH_PASSWORD is not set (dev without auth)
+  // Local dev can run without a password. Production must not.
   if (!process.env.AUTH_PASSWORD) {
+    if (process.env.NODE_ENV === "production") {
+      return new NextResponse(
+        "Sign-in is not configured. Set AUTH_PASSWORD and AUTH_SECRET before using this system.",
+        { status: 503, headers: { "Cache-Control": "no-store" } },
+      );
+    }
     return NextResponse.next();
   }
 
   const sessionCookie = request.cookies.get("nl_session")?.value;
-  const user = await getSessionFromCookie(sessionCookie);
+  const user = sessionCookie ? await readSessionUsername(sessionCookie) : null;
 
   if (!user) {
     const loginUrl = request.nextUrl.clone();

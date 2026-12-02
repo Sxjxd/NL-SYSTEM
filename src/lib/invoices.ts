@@ -5,12 +5,24 @@ import {
   type ReturnRecordInput,
 } from "@/lib/returns";
 
+export type InvoicePaymentInput = {
+  amount: number;
+  voidedAt?: Date | string | null;
+};
+
+export function sumActivePayments(payments?: InvoicePaymentInput[]) {
+  return (payments ?? []).reduce(
+    (sum, payment) => sum + (payment.voidedAt ? 0 : payment.amount),
+    0,
+  );
+}
+
 export type InvoiceFinancialInput = {
   status: string;
   shippingCharge: number;
   discountAmount: number;
   items: { id: string; qty: number; unitPrice: number; unitCostAtSale: number }[];
-  payments?: { amount: number }[];
+  payments?: InvoicePaymentInput[];
   returnRecords?: ReturnRecordInput[];
 };
 
@@ -35,7 +47,7 @@ export function invoiceFinancials(inv: InvoiceFinancialInput): InvoiceFinancials
   const refunded = returnRecords.reduce((sum, record) => sum + record.refundAmount, 0);
 
   if (inv.status === "CANCELLED") {
-    const paid = (inv.payments ?? []).reduce((sum, payment) => sum + payment.amount, 0);
+    const paid = sumActivePayments(inv.payments);
     return {
       sign: 0,
       revenue: 0,
@@ -55,7 +67,7 @@ export function invoiceFinancials(inv: InvoiceFinancialInput): InvoiceFinancials
   if (inv.status === "RETURNED") {
     // Align with a fully-returned ISSUED invoice: revenue/COGS net to zero
     // (not a negative restatement of the original sale). Refunds settle cash.
-    const paid = (inv.payments ?? []).reduce((sum, payment) => sum + payment.amount, 0);
+    const paid = sumActivePayments(inv.payments);
     const balance = 0 - paid + refunded;
     return {
       sign: 0,
@@ -90,7 +102,7 @@ export function invoiceFinancials(inv: InvoiceFinancialInput): InvoiceFinancials
   const revenue = itemsRevenue + shippingCharge - discountAmount;
   const gp = revenue - cogs;
   const margin = revenue !== 0 ? gp / revenue : 0;
-  const paid = (inv.payments ?? []).reduce((sum, payment) => sum + payment.amount, 0);
+  const paid = sumActivePayments(inv.payments);
   const balance = revenue - paid + refunded;
 
   // Full return/cancel of every line is not a successful sale — don't show
@@ -149,7 +161,7 @@ export function invoiceFinancialsFromRecord(
     shippingCharge: number;
     discountAmount: number;
     items: { id: string; qty: number; unitPrice: number; unitCostAtSale: number }[];
-    payments: { amount: number }[];
+    payments: InvoicePaymentInput[];
     returnRecords: ReturnRecordInput[];
   },
 ) {

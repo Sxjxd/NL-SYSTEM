@@ -185,13 +185,14 @@ export async function buildExportCsv(dataset: ExportDataset) {
         include: { invoice: { select: { invoiceNo: true } } },
         orderBy: { date: "desc" },
       });
-      const headers = ["invoiceNo", "date", "method", "amount", "reference"];
+      const headers = ["invoiceNo", "date", "method", "amount", "reference", "voidedAt"];
       const rows = payments.map((payment) => ({
         invoiceNo: payment.invoice.invoiceNo,
         date: payment.date.toISOString().slice(0, 10),
         method: payment.method,
         amount: payment.amount,
         reference: payment.reference ?? "",
+        voidedAt: payment.voidedAt?.toISOString() ?? "",
       }));
       return { filename: csvFilename("payments"), content: toCsv(headers, rows) };
     }

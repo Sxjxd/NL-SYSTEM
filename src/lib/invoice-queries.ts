@@ -49,7 +49,7 @@ export const salesLedgerInclude = {
       },
     },
   },
-  payments: { select: { amount: true } },
+  payments: { select: { amount: true, voidedAt: true } },
   returnRecords: { include: { items: { select: { invoiceItemId: true, qty: true } } } },
 } satisfies Prisma.InvoiceInclude;
 
@@ -70,7 +70,7 @@ export const reportsInvoiceInclude = {
       },
     },
   },
-  payments: { select: { amount: true } },
+  payments: { select: { amount: true, voidedAt: true } },
   returnRecords: { include: { items: { select: { invoiceItemId: true, qty: true } } } },
 } satisfies Prisma.InvoiceInclude;
 
@@ -83,7 +83,7 @@ export type InvoiceFinancialSource = {
   shippingCharge: number;
   discountAmount: number;
   items: { id: string; qty: number; unitPrice: number; unitCostAtSale: number }[];
-  payments: { amount: number }[];
+  payments: { amount: number; voidedAt?: Date | string | null }[];
   returnRecords: {
     refundAmount: number;
     items: { invoiceItemId: string; qty: number }[];

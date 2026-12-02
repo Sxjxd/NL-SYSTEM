@@ -1,6 +1,6 @@
 # Next Steps and Known Gaps
 
-This file tracks what is still open. For what already ships, see `docs/PROJECT_HANDOFF.md`.
+The phased plan from here is `docs/ROADMAP.md`. This file keeps the older audit notes and the migration-history warning. For what already ships, see `docs/PROJECT_HANDOFF.md`.
 
 ## Audit remediation (Jul 2026)
 

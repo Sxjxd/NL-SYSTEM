@@ -6,40 +6,49 @@ import {
   getClientIp,
   recordLoginFailure,
 } from "@/lib/login-rate-limit";
+import { safeRedirectPath } from "@/lib/redirect";
+
+function rateKeys(ip: string, username: string) {
+  const user = username.trim().toLowerCase() || "*";
+  return [`ip:${ip}`, `ip-user:${ip}:${user}`];
+}
 
 export async function POST(request: NextRequest) {
   const body = await request.formData();
   const username = (body.get("username") as string | null) ?? "";
   const password = (body.get("password") as string | null) ?? "";
-  const from = (body.get("from") as string | null) ?? "/";
+  const from = (body.get("from") as string | null) ?? "/dashboard";
+  const redirectTo = safeRedirectPath(from);
+  const keys = rateKeys(getClientIp(request), username);
 
-  const rateKey = `${getClientIp(request)}:${username.trim().toLowerCase() || "*"}`;
-  const limit = checkLoginRateLimit(rateKey);
-  if (!limit.ok) {
+  let retryAfterSec = 0;
+  for (const key of keys) {
+    const limit = checkLoginRateLimit(key);
+    if (!limit.ok) retryAfterSec = Math.max(retryAfterSec, limit.retryAfterSec ?? 0);
+  }
+  if (retryAfterSec > 0) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
-    url.search = `?error=rate&from=${encodeURIComponent(from)}`;
+    url.search = `?error=rate&from=${encodeURIComponent(redirectTo)}`;
     const response = NextResponse.redirect(url, { status: 303 });
-    if (limit.retryAfterSec) {
-      response.headers.set("Retry-After", String(limit.retryAfterSec));
-    }
+    response.headers.set("Retry-After", String(retryAfterSec));
     return response;
   }
 
   if (!checkCredentials(username, password)) {
-    recordLoginFailure(rateKey);
+    for (const key of keys) recordLoginFailure(key);
     const url = request.nextUrl.clone();
     url.pathname = "/login";
-    url.search = `?error=1&from=${encodeURIComponent(from)}`;
+    url.search = `?error=1&from=${encodeURIComponent(redirectTo)}`;
     return NextResponse.redirect(url, { status: 303 });
   }
 
-  clearLoginFailures(rateKey);
+  for (const key of keys) clearLoginFailures(key);
   await createSession(username);
 
-  const redirectTo = from.startsWith("/") ? from : "/";
+  const destination = new URL(redirectTo, request.url);
   const url = request.nextUrl.clone();
-  url.pathname = redirectTo;
-  url.search = "";
+  url.pathname = destination.pathname;
+  url.search = destination.search;
   return NextResponse.redirect(url, { status: 303 });
 }
