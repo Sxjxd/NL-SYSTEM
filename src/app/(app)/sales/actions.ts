@@ -4,8 +4,9 @@ import { prisma, resolveBusinessId } from "@/lib/prisma";
 import { formatInvoiceNo, invoiceYearKey } from "@/lib/format";
 import { effectiveUnitCost } from "@/lib/costing";
 import { toActionError } from "@/lib/errors";
-import { currentStock } from "@/lib/inventory";
 import { lockInvoiceSequence, lockStockParticipants } from "@/lib/locks";
+import { resolveCustomer } from "@/lib/resolve-customer";
+import { onHandQty, postSaleOrReservation } from "@/lib/stock-post";
 import { paymentMethodValues } from "@/lib/payment-methods";
 import { PaymentMethod } from "@prisma/client";
 import { revalidatePath } from "next/cache";
@@ -49,31 +50,6 @@ const saleSchema = z.object({
   paymentMethod: optionalPaymentMethod,
   paymentAmount: optionalMoney(z.coerce.number().int().positive()),
 });
-
-function customerWriteFields(input: {
-  phone?: string;
-  instagramHandle?: string;
-  address?: string;
-}) {
-  const update: Record<string, string | null> = {};
-  const create: Record<string, string> = {};
-  if (input.phone !== undefined) {
-    const v = input.phone.trim();
-    update.phone = v || null;
-    if (v) create.phone = v;
-  }
-  if (input.instagramHandle !== undefined) {
-    const v = input.instagramHandle.trim();
-    update.instagramHandle = v || null;
-    if (v) create.instagramHandle = v;
-  }
-  if (input.address !== undefined) {
-    const v = input.address.trim();
-    update.address = v || null;
-    if (v) create.address = v;
-  }
-  return { update, create };
-}
 
 const variantStockInclude = {
   stockIns: true,
@@ -161,15 +137,12 @@ export async function createSale(
 
       const invoiceNo = formatInvoiceNo(issuedDate, counter.value);
 
-      const customerFields = customerWriteFields({
+      const customer = await resolveCustomer(tx, {
+        customerId: typeof formData.get("customerId") === "string" ? String(formData.get("customerId")) : null,
+        name: v.customerName,
         phone: v.customerPhone,
         instagramHandle: v.customerInstagram,
         address: v.customerAddress,
-      });
-      const customer = await tx.customer.upsert({
-        where: { name: v.customerName.trim() },
-        update: customerFields.update,
-        create: { name: v.customerName.trim(), ...customerFields.create },
       });
 
       const skus = v.items.map((i) => i.sku.trim());
@@ -203,10 +176,10 @@ export async function createSale(
         for (const [sku, requested] of requestedBySku) {
           const variant = bySku.get(sku);
           if (!variant) throw new Error(`Unknown or archived SKU: ${sku}`);
-          const available = currentStock(variant);
+          const available = await onHandQty(tx, variant.id);
           if (requested > available) {
             throw new Error(
-              `${sku} has only ${available} in stock. Requested ${requested}.`,
+              `${sku} has only ${available} on hand. Requested ${requested}. Use pre-order to reserve the next shipment.`,
             );
           }
         }
@@ -214,6 +187,7 @@ export async function createSale(
 
       const invoice = await tx.invoice.create({
         data: {
+          businessId,
           invoiceNo,
           issuedDate,
           status: "ISSUED",
@@ -221,6 +195,7 @@ export async function createSale(
           discountAmount,
           preferredPaymentMethod: v.preferredPaymentMethod as PaymentMethod,
           isPreOrder,
+          fulfillmentStatus: isPreOrder ? "AWAITING_SHIPMENT" : "DELIVERED",
           customerId: customer.id,
           items: {
             create: v.items.map((it) => {
@@ -233,6 +208,7 @@ export async function createSale(
                       (a, b) => b.receivedDate.getTime() - a.receivedDate.getTime(),
                     )[0]!;
               return {
+                businessId,
                 variantId: variant.id,
                 qty: it.qty,
                 unitPrice: it.unitPrice,
@@ -247,8 +223,17 @@ export async function createSale(
             }),
           },
         },
-        select: { id: true },
+        include: { items: { select: { id: true, variantId: true, qty: true } } },
       });
+
+      for (const item of invoice.items) {
+        await postSaleOrReservation(
+          tx,
+          item,
+          isPreOrder,
+          isPreOrder ? `Pre-order ${invoiceNo}` : `Sale ${invoiceNo}`,
+        );
+      }
 
       const paymentMethod = v.paymentMethod ?? v.preferredPaymentMethod;
       if (
@@ -258,6 +243,7 @@ export async function createSale(
       ) {
         await tx.payment.create({
           data: {
+            businessId,
             invoiceId: invoice.id,
             date: issuedDate,
             method: paymentMethod as PaymentMethod,

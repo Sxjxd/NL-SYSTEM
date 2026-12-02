@@ -103,7 +103,7 @@ Route: `src/app/(app)/sales/page.tsx`
 - one or more active in-stock SKUs (combobox picker)
 - qty and unit price per line
 
-The form warns on oversell before submit. Server action `createSale()` validates stock and payment limits. Success resets the form and shows a toast.
+The form warns on oversell before submit. In-stock sales require units on the shelf. Pre-order reserves the next receipt and does not reduce on-hand. Server action `createSale()` validates stock and payment limits. Success resets the form and shows a toast. Open pre-orders are listed at `/sales/pre-orders`.
 
 ### Sales Ledger Filters
 

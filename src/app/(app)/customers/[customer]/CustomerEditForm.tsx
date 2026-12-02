@@ -11,6 +11,7 @@ export function CustomerEditForm({
   customer,
 }: {
   customer: {
+    id: string;
     name: string;
     phone: string | null;
     instagramHandle: string | null;
@@ -32,6 +33,7 @@ export function CustomerEditForm({
 
   return (
     <form action={formAction} className="space-y-4">
+      <input type="hidden" name="id" value={customer.id} />
       <input type="hidden" name="name" value={customer.name} />
       <ActionStateBanner error={state.error} />
 

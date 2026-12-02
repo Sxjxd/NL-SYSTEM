@@ -1,0 +1,51 @@
+"use server";
+
+import { prisma } from "@/lib/prisma";
+import { toActionError } from "@/lib/errors";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+
+const fulfillmentValues = [
+  "AWAITING_SHIPMENT",
+  "PREPARING",
+  "DISPATCHED",
+  "DELIVERED",
+] as const;
+
+export type FulfillmentActionState = { ok?: boolean; error?: string };
+
+export async function setFulfillmentStatus(
+  _prev: FulfillmentActionState,
+  formData: FormData,
+): Promise<FulfillmentActionState> {
+  const parsed = z
+    .object({
+      invoiceNo: z.string().min(1),
+      fulfillmentStatus: z.enum(fulfillmentValues),
+    })
+    .safeParse({
+      invoiceNo: formData.get("invoiceNo"),
+      fulfillmentStatus: formData.get("fulfillmentStatus"),
+    });
+  if (!parsed.success) return { error: "Choose a delivery stage." };
+
+  const invoiceNo = parsed.data.invoiceNo.replace(/^#/, "");
+  try {
+    const invoice = await prisma.invoice.findFirst({
+      where: { OR: [{ invoiceNo }, { invoiceNo: `#${invoiceNo}` }] },
+      select: { id: true },
+    });
+    if (!invoice) return { error: "Invoice not found." };
+    await prisma.invoice.update({
+      where: { id: invoice.id },
+      data: { fulfillmentStatus: parsed.data.fulfillmentStatus },
+    });
+  } catch (error) {
+    return { error: toActionError(error, "Could not update the delivery stage.") };
+  }
+
+  revalidatePath("/sales/pre-orders");
+  revalidatePath("/sales");
+  revalidatePath(`/sales/${encodeURIComponent(invoiceNo)}`);
+  return { ok: true };
+}

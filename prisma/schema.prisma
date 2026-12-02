@@ -30,8 +30,23 @@ enum MembershipRole {
   STAFF
 }
 
-/// One shop or company. Nitro Labs is the only row today.
-/// The fixed id matches the column default used as a migration bridge.
+enum StockMovementType {
+  RECEIPT
+  SALE
+  RETURN
+  ADJUSTMENT
+  RESERVATION
+  RELEASE
+}
+
+enum FulfillmentStatus {
+  AWAITING_SHIPMENT
+  PREPARING
+  DISPATCHED
+  DELIVERED
+}
+
+/// One shop or company. Nitro Labs is biz_nitro_labs.
 model Business {
   id        String   @id
   slug      String   @unique
@@ -42,6 +57,8 @@ model Business {
   updatedAt DateTime @updatedAt
 
   memberships Membership[]
+  locations     Location[]
+  movements     InventoryMovement[]
   products      Product[]
   variants      Variant[]
   customers     Customer[]
@@ -89,8 +106,8 @@ model Membership {
 
 model Product {
   id         String   @id @default(cuid())
-  businessId String   @default("biz_nitro_labs")
-  brand      String
+  businessId String
+  brand String
   category   String
   modelName  String
   active     Boolean  @default(true)
@@ -108,9 +125,9 @@ model Product {
 
 model Variant {
   id          String   @id @default(cuid())
-  businessId  String   @default("biz_nitro_labs")
-  productId   String
-  sku         String   @unique
+  businessId  String
+  productId String
+  sku         String
   sizeLabel   String
   color       String?
   targetPrice Int?
@@ -127,6 +144,9 @@ model Variant {
   invoiceItems InvoiceItem[]
   exchangeItems ExchangeItem[]
 
+  movements    InventoryMovement[]
+
+  @@unique([businessId, sku])
   @@index([businessId])
   @@index([productId])
   @@index([sku])
@@ -134,8 +154,8 @@ model Variant {
 
 model Customer {
   id              String    @id @default(cuid())
-  businessId      String    @default("biz_nitro_labs")
-  name            String    @unique
+  businessId      String
+  name String
   phone           String?
   instagramHandle String?
   address         String?
@@ -146,15 +166,19 @@ model Customer {
   business        Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
   invoices        Invoice[]
 
+  @@unique([businessId, phone])
+  @@unique([businessId, instagramHandle])
   @@index([businessId])
+  @@index([name])
 }
 
 model Invoice {
   id         String        @id @default(cuid())
-  businessId String        @default("biz_nitro_labs")
-  invoiceNo  String        @unique
+  businessId String
+  invoiceNo String
   issuedDate DateTime      @default(now())
   status     InvoiceStatus @default(ISSUED)
+  fulfillmentStatus FulfillmentStatus @default(DELIVERED)
   shippingCharge Int       @default(0)
   discountAmount Int       @default(0)
   preferredPaymentMethod PaymentMethod?
@@ -173,16 +197,18 @@ model Invoice {
   createdAt  DateTime      @default(now())
   updatedAt  DateTime      @updatedAt
 
+  @@unique([businessId, invoiceNo])
   @@index([businessId])
   @@index([issuedDate])
   @@index([status])
   @@index([customerId])
+  @@index([fulfillmentStatus])
 }
 
 model InvoiceItem {
   id             String   @id @default(cuid())
-  businessId     String   @default("biz_nitro_labs")
-  invoiceId      String
+  businessId     String
+  invoiceId String
   variantId      String
   qty            Int
   unitPrice      Int
@@ -194,6 +220,7 @@ model InvoiceItem {
   variant        Variant  @relation(fields: [variantId], references: [id], onDelete: Restrict)
   returnItems    ReturnItem[]
   exchangeItems  ExchangeItem[]
+  movements      InventoryMovement[]
 
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -205,8 +232,8 @@ model InvoiceItem {
 
 model Payment {
   id         String        @id @default(cuid())
-  businessId String        @default("biz_nitro_labs")
-  invoiceId  String
+  businessId String
+  invoiceId String
   date       DateTime      @default(now())
   method     PaymentMethod
   amount     Int
@@ -228,8 +255,8 @@ model Payment {
 
 model StockIn {
   id           String   @id @default(cuid())
-  businessId   String   @default("biz_nitro_labs")
-  variantId    String
+  businessId   String
+  variantId String
   supplierId   String?
   receivedDate DateTime @default(now())
   qty          Int
@@ -242,6 +269,7 @@ model StockIn {
   business     Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
   variant      Variant  @relation(fields: [variantId], references: [id], onDelete: Cascade)
   supplierRecord Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  movements    InventoryMovement[]
 
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -254,8 +282,8 @@ model StockIn {
 
 model Supplier {
   id         String    @id @default(cuid())
-  businessId String    @default("biz_nitro_labs")
-  name       String    @unique
+  businessId String
+  name       String
   active     Boolean   @default(true)
   notes      String?
   createdAt  DateTime  @default(now())
@@ -264,6 +292,7 @@ model Supplier {
   business Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
   stockIns StockIn[]
 
+  @@unique([businessId, name])
   @@index([businessId])
   @@index([active])
   @@index([name])
@@ -271,8 +300,8 @@ model Supplier {
 
 model StockAdjustment {
   id         String   @id @default(cuid())
-  businessId String   @default("biz_nitro_labs")
-  variantId  String
+  businessId String
+  variantId String
   date      DateTime @default(now())
   qtyDelta  Int
   reason    String
@@ -280,6 +309,7 @@ model StockAdjustment {
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
   variant  Variant  @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  movements InventoryMovement[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -291,8 +321,8 @@ model StockAdjustment {
 
 model Expense {
   id            String        @id @default(cuid())
-  businessId    String        @default("biz_nitro_labs")
-  date          DateTime      @default(now())
+  businessId    String
+  date DateTime      @default(now())
   category      String
   description   String
   amount        Int
@@ -312,8 +342,8 @@ model Expense {
 
 model ReturnRecord {
   id              String         @id @default(cuid())
-  businessId      String         @default("biz_nitro_labs")
-  invoiceId       String
+  businessId      String
+  invoiceId String
   date            DateTime       @default(now())
   notes           String?
   refundAmount    Int            @default(0)
@@ -335,14 +365,15 @@ model ReturnRecord {
 
 model ReturnItem {
   id            String       @id @default(cuid())
-  businessId    String       @default("biz_nitro_labs")
-  returnId      String
+  businessId    String
+  returnId String
   invoiceItemId String
   qty           Int
   restock       Boolean      @default(true)
 
   business      Business     @relation(fields: [businessId], references: [id], onDelete: Restrict)
   returnRecord  ReturnRecord @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  movements     InventoryMovement[]
   invoiceItem   InvoiceItem  @relation(fields: [invoiceItemId], references: [id], onDelete: Restrict)
 
   createdAt     DateTime     @default(now())
@@ -355,8 +386,8 @@ model ReturnItem {
 
 model ExchangeItem {
   id             String       @id @default(cuid())
-  businessId     String       @default("biz_nitro_labs")
-  returnId       String
+  businessId     String
+  returnId String
   invoiceItemId  String?
   variantId      String
   qty            Int
@@ -377,11 +408,61 @@ model ExchangeItem {
   @@index([invoiceItemId])
 }
 
+/// A place stock can sit. Nitro Labs has one shop and the UI does not ask which one.
+model Location {
+  id         String   @id @default(cuid())
+  businessId String
+  name       String
+  address    String?
+  isDefault  Boolean  @default(false)
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business  Business              @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  movements InventoryMovement[]
+
+  @@unique([businessId, name])
+  @@index([businessId])
+}
+
+/// Append-only stock ledger. On-hand is the sum of qtyDelta. Reserved pre-orders
+/// are the sum of reservedDelta and do not change on-hand until a receipt fills them.
+model InventoryMovement {
+  id                String            @id @default(cuid())
+  businessId        String
+  locationId        String
+  variantId         String
+  type              StockMovementType
+  qtyDelta          Int               @default(0)
+  reservedDelta     Int               @default(0)
+  occurredAt        DateTime          @default(now())
+  stockInId         String?
+  stockAdjustmentId String?
+  invoiceItemId     String?
+  returnItemId      String?
+  note              String?
+  createdAt         DateTime          @default(now())
+
+  business        Business         @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  location        Location         @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  variant         Variant          @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  stockIn         StockIn?         @relation(fields: [stockInId], references: [id], onDelete: SetNull)
+  stockAdjustment StockAdjustment? @relation(fields: [stockAdjustmentId], references: [id], onDelete: SetNull)
+  invoiceItem     InvoiceItem?     @relation(fields: [invoiceItemId], references: [id], onDelete: SetNull)
+  returnItem      ReturnItem?      @relation(fields: [returnItemId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, variantId])
+  @@index([variantId])
+  @@index([invoiceItemId])
+  @@index([occurredAt])
+}
+
 // Sequence storage for generated numbers, including yearly invoice counters.
 // Scoped per business so a second shop does not share Nitro Labs' sequence.
 model Counter {
-  businessId String   @default("biz_nitro_labs")
-  key        String
+  businessId String
+  key String
   value      Int      @default(0)
   updatedAt  DateTime @updatedAt
 

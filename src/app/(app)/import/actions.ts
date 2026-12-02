@@ -1,7 +1,8 @@
 "use server";
 
 import Papa from "papaparse";
-import { prisma } from "@/lib/prisma";
+import { prisma, resolveBusinessId } from "@/lib/prisma";
+import { postMovement } from "@/lib/stock-post";
 import { paymentMethodValues } from "@/lib/payment-methods";
 import { PaymentMethod } from "@prisma/client";
 import { revalidatePath } from "next/cache";
@@ -78,6 +79,7 @@ export async function importInventory(
   const skipReasons: string[] = [];
   let skipped = 0;
   try {
+    const businessId = await resolveBusinessId();
     await prisma.$transaction(async (tx) => {
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i]!;
@@ -109,9 +111,9 @@ export async function importInventory(
 
         const product =
           (await tx.product.findFirst({ where: { brand, category, modelName } })) ??
-          (await tx.product.create({ data: { brand, category, modelName } }));
+          (await tx.product.create({ data: { businessId, brand, category, modelName } }));
 
-        const existingVariant = await tx.variant.findUnique({ where: { sku } });
+        const existingVariant = await tx.variant.findFirst({ where: { sku } });
         if (existingVariant) {
           skipped++;
           if (skipReasons.length < MAX_SKIP_REASONS) {
@@ -124,6 +126,7 @@ export async function importInventory(
 
         const variant = await tx.variant.create({
           data: {
+            businessId,
             productId: product.id,
             sku,
             sizeLabel,
@@ -134,14 +137,23 @@ export async function importInventory(
         });
 
         if (v.openingQty > 0) {
-          await tx.stockIn.create({
+          const stockIn = await tx.stockIn.create({
             data: {
+              businessId,
               variantId: variant.id,
               receivedDate: new Date(),
               qty: v.openingQty,
               unitCost: v.unitCost,
               notes: "Opening stock import",
             },
+            select: { id: true },
+          });
+          await postMovement(tx, {
+            variantId: variant.id,
+            type: "RECEIPT",
+            qtyDelta: v.openingQty,
+            stockInId: stockIn.id,
+            note: "Opening stock import",
           });
         }
         imported++;
@@ -181,6 +193,7 @@ export async function importExpenses(
   const skipReasons: string[] = [];
   let skipped = 0;
   try {
+    const businessId = await resolveBusinessId();
     await prisma.$transaction(async (tx) => {
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i]!;
@@ -204,6 +217,7 @@ export async function importExpenses(
         const v = parsed.data;
         await tx.expense.create({
           data: {
+            businessId,
             date: new Date(v.date),
             category: v.category.trim(),
             description: v.description.trim(),

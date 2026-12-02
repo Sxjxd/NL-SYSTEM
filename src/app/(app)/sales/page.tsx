@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { formatLkr, formatPct } from "@/lib/format";
-import { customerSlug } from "@/lib/invoices";
+import { customerContact } from "@/lib/customer-identity";
+import { stockPosition } from "@/lib/stock-ledger";
 import { invoiceStatsFromRecord, salesLedgerInclude } from "@/lib/invoice-queries";
 import { variantStockInclude } from "@/lib/inventory-queries";
 import {
@@ -40,10 +41,12 @@ export const dynamic = "force-dynamic";
 const pageSize = 50;
 
 function availableStock(variant: {
+  movements?: { qtyDelta: number; reservedDelta: number }[];
   stockIns: { qty: number }[];
   adjustments: { qtyDelta: number }[];
   invoiceItems: { qty: number; invoice: { status: string } }[];
 }) {
+  if (variant.movements) return stockPosition(variant.movements).onHand;
   const received = variant.stockIns.reduce((sum, s) => sum + s.qty, 0);
   const adjusted = variant.adjustments.reduce((sum, a) => sum + a.qtyDelta, 0);
   const sold = variant.invoiceItems.reduce(
@@ -73,7 +76,7 @@ export default async function SalesPage({
       orderBy: { sku: "asc" },
     }),
     prisma.customer.findMany({
-      select: { name: true, phone: true, instagramHandle: true, address: true },
+      select: { id: true, name: true, phone: true, instagramHandle: true, address: true },
       orderBy: { name: "asc" },
     }),
     prisma.product.findMany({
@@ -285,10 +288,15 @@ export default async function SalesPage({
                         {inv.customer?.name ? (
                           <Link
                             prefetch={false}
-                            href={`/customers/${customerSlug(inv.customer.name)}`}
+                            href={`/customers/${inv.customer.id}`}
                             className="text-zinc-800 hover:underline"
                           >
-                            {inv.customer.name}
+                            <span className="block truncate">{inv.customer.name}</span>
+                            {customerContact(inv.customer) ? (
+                              <span className="block truncate text-xs text-zinc-500">
+                                {customerContact(inv.customer)}
+                              </span>
+                            ) : null}
                           </Link>
                         ) : (
                           <span className="text-zinc-400">—</span>

@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
-import { customerSlug } from "@/lib/invoices";
+import { customerContact } from "@/lib/customer-identity";
 import { Combobox } from "./combobox";
 import { Input, Label } from "./input";
 
 export type CustomerOption = {
+  id: string;
   name: string;
   phone: string | null;
   instagramHandle: string | null;
@@ -15,10 +16,12 @@ export type CustomerOption = {
 
 export function CustomerFields({
   customers,
+  customerId,
   customerName,
   customerPhone,
   customerInstagram,
   customerAddress,
+  onCustomerIdChange,
   onCustomerNameChange,
   onCustomerPhoneChange,
   onCustomerInstagramChange,
@@ -27,10 +30,12 @@ export function CustomerFields({
   gridCols = 12,
 }: {
   customers: CustomerOption[];
+  customerId: string;
   customerName: string;
   customerPhone: string;
   customerInstagram: string;
   customerAddress: string;
+  onCustomerIdChange: (value: string) => void;
   onCustomerNameChange: (value: string) => void;
   onCustomerPhoneChange: (value: string) => void;
   onCustomerInstagramChange: (value: string) => void;
@@ -41,29 +46,27 @@ export function CustomerFields({
   const customerOptions = useMemo(
     () =>
       customers.map((customer) => ({
-        value: customer.name,
+        value: customer.id,
         label: customer.name,
-        description: customer.phone ?? undefined,
+        description: customerContact(customer) || undefined,
       })),
     [customers],
   );
 
-  const customersByName = useMemo(() => {
+  const customersById = useMemo(() => {
     const map = new Map<string, CustomerOption>();
-    for (const customer of customers) {
-      map.set(customer.name.toLowerCase(), customer);
-    }
+    for (const customer of customers) map.set(customer.id, customer);
     return map;
   }, [customers]);
 
-  const applyCustomer = (name: string) => {
-    onCustomerNameChange(name);
-    const match = customersByName.get(name.trim().toLowerCase());
-    if (match) {
-      onCustomerPhoneChange(match.phone ?? "");
-      onCustomerInstagramChange(match.instagramHandle ?? "");
-      onCustomerAddressChange(match.address ?? "");
-    }
+  const applyCustomer = (id: string) => {
+    const match = customersById.get(id);
+    if (!match) return;
+    onCustomerIdChange(match.id);
+    onCustomerNameChange(match.name);
+    onCustomerPhoneChange(match.phone ?? "");
+    onCustomerInstagramChange(match.instagramHandle ?? "");
+    onCustomerAddressChange(match.address ?? "");
   };
 
   return (
@@ -73,11 +76,7 @@ export function CustomerFields({
           <Label>Saved customer</Label>
           <Combobox
             options={customerOptions}
-            value={
-              customers.some((customer) => customer.name === customerName)
-                ? customerName
-                : ""
-            }
+            value={customers.some((customer) => customer.id === customerId) ? customerId : ""}
             onValueChange={applyCustomer}
             placeholder="Search saved customer..."
             searchPlaceholder="Search name or phone..."
@@ -99,9 +98,10 @@ export function CustomerFields({
       >
         <div className="mb-1 flex items-center justify-between gap-2">
           <Label>Customer name</Label>
-          {customers.some((customer) => customer.name === customerName) ? (
+          <input type="hidden" name="customerId" value={customerId} />
+          {customerId ? (
             <Link prefetch={false}
-              href={`/customers/${customerSlug(customerName)}`}
+              href={`/customers/${customerId}`}
               className="text-[11px] font-medium text-zinc-500 hover:text-zinc-950"
             >
               View profile
@@ -111,7 +111,10 @@ export function CustomerFields({
         <Input
           name="customerName"
           value={customerName}
-          onChange={(event) => onCustomerNameChange(event.target.value)}
+          onChange={(event) => {
+            onCustomerIdChange("");
+            onCustomerNameChange(event.target.value);
+          }}
           placeholder="Customer name"
           required
           disabled={disabled}
