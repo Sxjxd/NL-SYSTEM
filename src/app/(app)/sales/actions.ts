@@ -1,8 +1,11 @@
 "use server";
 
-import { prisma } from "@/lib/prisma";
+import { prisma, resolveBusinessId } from "@/lib/prisma";
 import { formatInvoiceNo, invoiceYearKey } from "@/lib/format";
 import { effectiveUnitCost } from "@/lib/costing";
+import { toActionError } from "@/lib/errors";
+import { currentStock } from "@/lib/inventory";
+import { lockInvoiceSequence, lockStockParticipants } from "@/lib/locks";
 import { paymentMethodValues } from "@/lib/payment-methods";
 import { PaymentMethod } from "@prisma/client";
 import { revalidatePath } from "next/cache";
@@ -72,19 +75,11 @@ function customerWriteFields(input: {
   return { update, create };
 }
 
-function availableStock(variant: {
-  stockIns: { qty: number }[];
-  adjustments: { qtyDelta: number }[];
-  invoiceItems: { qty: number; invoice: { status: string } }[];
-}) {
-  const received = variant.stockIns.reduce((sum, s) => sum + s.qty, 0);
-  const adjusted = variant.adjustments.reduce((sum, a) => sum + a.qtyDelta, 0);
-  const sold = variant.invoiceItems.reduce(
-    (sum, item) => sum + (item.invoice.status === "ISSUED" ? item.qty : 0),
-    0,
-  );
-  return received + adjusted - sold;
-}
+const variantStockInclude = {
+  stockIns: true,
+  adjustments: true,
+  invoiceItems: { include: { invoice: { select: { status: true } } } },
+} as const;
 
 export async function createSale(
   _prevState: SaleActionState,
@@ -145,8 +140,10 @@ export async function createSale(
 
   try {
     await prisma.$transaction(async (tx) => {
+      const businessId = await resolveBusinessId();
       const yearKey = invoiceYearKey(issuedDate);
       const counterKey = `invoice:${yearKey}`;
+      await lockInvoiceSequence(tx, `${businessId}:${counterKey}`);
       const latestYearInvoice = await tx.invoice.findFirst({
         where: { invoiceNo: { startsWith: yearKey } },
         orderBy: { invoiceNo: "desc" },
@@ -156,9 +153,9 @@ export async function createSale(
         ? Number.parseInt(latestYearInvoice.invoiceNo.slice(2), 10) || 0
         : 0;
       const counter = await tx.counter.upsert({
-        where: { key: counterKey },
+        where: { businessId_key: { businessId, key: counterKey } },
         update: { value: { increment: 1 } },
-        create: { key: counterKey, value: latestYearOrder + 1 },
+        create: { businessId, key: counterKey, value: latestYearOrder + 1 },
         select: { value: true },
       });
 
@@ -178,16 +175,21 @@ export async function createSale(
       const skus = v.items.map((i) => i.sku.trim());
       const variants = await tx.variant.findMany({
         where: { sku: { in: skus }, active: true },
-        include: {
-          stockIns: true,
-          adjustments: true,
-          invoiceItems: { include: { invoice: { select: { status: true } } } },
-        },
+        select: { id: true, sku: true },
       });
-      const bySku = new Map(variants.map((vv) => [vv.sku, vv]));
+      const bySkuId = new Map(variants.map((vv) => [vv.sku, vv]));
       for (const sku of skus) {
-        if (!bySku.get(sku)) throw new Error(`Unknown or archived SKU: ${sku}`);
+        if (!bySkuId.get(sku)) throw new Error(`Unknown or archived SKU: ${sku}`);
       }
+
+      await lockStockParticipants(tx, {
+        variantIds: variants.map((variant) => variant.id),
+      });
+      const locked = await tx.variant.findMany({
+        where: { id: { in: variants.map((variant) => variant.id) }, active: true },
+        include: variantStockInclude,
+      });
+      const bySku = new Map(locked.map((vv) => [vv.sku, vv]));
 
       const requestedBySku = new Map<string, number>();
       for (const item of v.items) {
@@ -199,8 +201,9 @@ export async function createSale(
 
       if (!isPreOrder) {
         for (const [sku, requested] of requestedBySku) {
-          const variant = bySku.get(sku)!;
-          const available = availableStock(variant);
+          const variant = bySku.get(sku);
+          if (!variant) throw new Error(`Unknown or archived SKU: ${sku}`);
+          const available = currentStock(variant);
           if (requested > available) {
             throw new Error(
               `${sku} has only ${available} in stock. Requested ${requested}.`,
@@ -221,7 +224,8 @@ export async function createSale(
           customerId: customer.id,
           items: {
             create: v.items.map((it) => {
-              const variant = bySku.get(it.sku.trim())!;
+              const variant = bySku.get(it.sku.trim());
+              if (!variant) throw new Error(`Unknown or archived SKU: ${it.sku.trim()}`);
               const latestStockIn =
                 variant.stockIns.length === 0
                   ? null
@@ -264,10 +268,10 @@ export async function createSale(
     });
   } catch (error) {
     return {
-      error:
-        error instanceof Error
-          ? error.message
-          : "Could not create invoice. Please check the sale details.",
+      error: toActionError(
+        error,
+        "Could not create invoice. Please check the sale details.",
+      ),
     };
   }
 

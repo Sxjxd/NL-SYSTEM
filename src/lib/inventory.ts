@@ -24,7 +24,11 @@ export type InventoryRow = {
   stockValue: number;
 };
 
-export function currentStock(variant: VariantStockSource) {
+export function currentStock(variant: {
+  stockIns: { qty: number }[];
+  adjustments: { qtyDelta: number }[];
+  invoiceItems: { qty: number; invoice: { status: string } }[];
+}) {
   let qtyIn = 0;
   for (const stockIn of variant.stockIns) qtyIn += stockIn.qty;
 

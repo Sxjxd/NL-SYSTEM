@@ -1,6 +1,9 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { toActionError } from "@/lib/errors";
+import { currentStock } from "@/lib/inventory";
+import { lockStockParticipants } from "@/lib/locks";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { deleteSkuPhoto, isImageUploadConfigured, uploadSkuPhoto } from "@/lib/storage";
@@ -518,23 +521,6 @@ export async function removeSupplier(
   return { ok: true };
 }
 
-function currentStockForVariant(variant: {
-  stockIns: { qty: number }[];
-  adjustments: { qtyDelta: number }[];
-  invoiceItems: { qty: number; invoice: { status: string } }[];
-}) {
-  const received = variant.stockIns.reduce((sum, stock) => sum + stock.qty, 0);
-  const adjusted = variant.adjustments.reduce(
-    (sum, adj) => sum + adj.qtyDelta,
-    0,
-  );
-  const sold = variant.invoiceItems.reduce(
-    (sum, item) => sum + (item.invoice.status === "ISSUED" ? item.qty : 0),
-    0,
-  );
-  return received + adjusted - sold;
-}
-
 const stockCountSchema = z.object({
   sku: z.string().min(1),
   date: z.string().min(1),
@@ -558,38 +544,43 @@ export async function setStockCount(
     return { error: "Please complete the stock adjustment details." };
   }
 
-  const variant = await prisma.variant.findFirst({
-    where: { sku: parsed.data.sku, active: true },
-    include: {
-      stockIns: { select: { qty: true } },
-      adjustments: { select: { qtyDelta: true } },
-      invoiceItems: { include: { invoice: { select: { status: true } } } },
-    },
-  });
-  if (!variant) return { error: "Unknown or archived SKU." };
-
-  const current = currentStockForVariant(variant);
-  const qtyDelta = parsed.data.countedQty - current;
-  if (qtyDelta === 0) {
-    return { error: "Counted stock matches current stock — no adjustment needed." };
-  }
-
   try {
-    await prisma.stockAdjustment.create({
-      data: {
-        variantId: variant.id,
-        date: new Date(parsed.data.date),
-        qtyDelta,
-        reason: parsed.data.reason.trim(),
-        notes: parsed.data.notes?.trim() || null,
-      },
+    await prisma.$transaction(async (tx) => {
+      const peek = await tx.variant.findFirst({
+        where: { sku: parsed.data.sku, active: true },
+        select: { id: true },
+      });
+      if (!peek) throw new Error("Unknown or archived SKU.");
+      await lockStockParticipants(tx, { variantIds: [peek.id] });
+
+      const variant = await tx.variant.findFirst({
+        where: { id: peek.id, active: true },
+        include: {
+          stockIns: { select: { qty: true } },
+          adjustments: { select: { qtyDelta: true } },
+          invoiceItems: { include: { invoice: { select: { status: true } } } },
+        },
+      });
+      if (!variant) throw new Error("Unknown or archived SKU.");
+
+      const qtyDelta = parsed.data.countedQty - currentStock(variant);
+      if (qtyDelta === 0) {
+        throw new Error("Counted stock matches current stock — no adjustment needed.");
+      }
+
+      await tx.stockAdjustment.create({
+        data: {
+          variantId: variant.id,
+          date: new Date(parsed.data.date),
+          qtyDelta,
+          reason: parsed.data.reason.trim(),
+          notes: parsed.data.notes?.trim() || null,
+        },
+      });
     });
   } catch (error) {
     return {
-      error:
-        error instanceof Error
-          ? error.message
-          : "Could not save stock adjustment. Please try again.",
+      error: toActionError(error, "Could not save stock adjustment. Please try again."),
     };
   }
 

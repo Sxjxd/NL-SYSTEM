@@ -375,6 +375,7 @@ export default async function InvoiceDetailPage({
                       method: payment.method,
                       amount: payment.amount,
                       reference: payment.reference ?? "",
+                      voidedAt: payment.voidedAt?.toISOString() ?? null,
                     }))}
                   />
                 </CardContent>
@@ -389,7 +390,7 @@ export default async function InvoiceDetailPage({
                   invoiceSlug={invoice}
                   invoiceNo={inv.invoiceNo}
                   status={inv.status}
-                  hasPayments={inv.payments.length > 0}
+                  hasPayments={inv.payments.some((payment) => !payment.voidedAt)}
                 />
               </CardContent>
             </Card>

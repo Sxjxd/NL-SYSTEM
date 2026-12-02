@@ -102,7 +102,7 @@ describe("buildSalesInvoiceWhere", () => {
   it("filters by payment method when payMethod is not 'all'", () => {
     const where = buildSalesInvoiceWhere(parseSalesFilters({ payMethod: "KOKO" }));
     expect(where).toEqual({
-      AND: [{ payments: { some: { method: "KOKO" } } }],
+      AND: [{ payments: { some: { method: "KOKO", voidedAt: null } } }],
     });
   });
 });

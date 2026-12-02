@@ -179,7 +179,7 @@ Route: `src/app/(app)/reports/page.tsx`
 Read-only snapshots:
 
 - **Outstanding** — issued invoices with balance due
-- **Low stock** — active SKUs at ≤ 1 unit
+- **Low stock** — active SKUs at or below that SKU's reorder point (default 1)
 - **Inventory valuation** — on-hand units × latest effective unit cost
 
 Uses shared helpers from `src/lib/inventory.ts` and `src/lib/invoices.ts`.

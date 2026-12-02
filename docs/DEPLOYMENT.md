@@ -1,5 +1,9 @@
 # Deployment Runbook — Vercel + Supabase
 
+Production is already Next.js on Vercel and Postgres on Supabase. The SQLite sections below are historical. Do not point a new environment at SQLite.
+
+Before deploying the tenant-foundation release, apply `prisma/migrations/20261202120000_tenant_foundation/migration.sql` to the existing database. That script keeps every current shop row and attaches it to Nitro Labs. Deploy the app only after it succeeds. Details are in `docs/ROADMAP.md`.
+
 This document covers migrating from local SQLite development to a hosted production environment on **Vercel** (Next.js) with **Supabase** (PostgreSQL).
 
 ---
@@ -91,7 +95,7 @@ Add these to your Vercel project under **Settings → Environment Variables**:
 | `AUTH_PASSWORD` | Login password (required to enable auth) | a strong password |
 | `AUTH_SECRET` | HMAC secret for session signing | a random 32-char string |
 
-> **Without `AUTH_PASSWORD`, the auth middleware is bypassed.** Always set it in production.
+> **Without `AUTH_PASSWORD`, local dev skips the login gate. Production returns 503 until it is set.** Always set it in production.
 
 Generate a secure secret:
 ```bash

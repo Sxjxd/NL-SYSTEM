@@ -17,6 +17,7 @@ type Payment = {
   method: PaymentMethodValue;
   amount: number;
   reference: string;
+  voidedAt: string | null;
 };
 
 function PaymentRow({
@@ -33,6 +34,19 @@ function PaymentRow({
   useEffect(() => {
     if (state.ok) toast.success("Payment updated");
   }, [state.ok]);
+
+  if (payment.voidedAt) {
+    return (
+      <div className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50 p-3 text-sm text-zinc-500">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>
+            {payment.date} · {formatLkr(payment.amount)} removed
+          </span>
+          <span>Kept for the audit trail</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="rounded-xl border border-zinc-200 bg-white p-3 shadow-sm">
@@ -89,14 +103,14 @@ function PaymentRow({
         <ConfirmActionForm
           action={deletePayment}
           fields={{ invoiceNo, paymentId: payment.id }}
-          title="Delete this payment?"
-          description="This removes the payment record from the invoice. The invoice balance will increase."
-          confirmLabel="Delete payment"
-          successMessage="Payment deleted"
+          title="Remove this payment?"
+          description="The invoice balance goes up. The payment stays on file so the cash history is not erased."
+          confirmLabel="Remove payment"
+          successMessage="Payment removed"
           disabled={disabled}
           trigger={
             <Button type="button" variant="ghost" size="xs" disabled={disabled}>
-              Delete payment
+              Remove payment
             </Button>
           }
         />
@@ -135,7 +149,12 @@ export function PaymentManager({
       <div className="text-right text-sm text-zinc-600">
         Total paid:{" "}
         <span className="font-semibold text-zinc-950">
-          {formatLkr(payments.reduce((sum, payment) => sum + payment.amount, 0))}
+          {formatLkr(
+            payments.reduce(
+              (sum, payment) => sum + (payment.voidedAt ? 0 : payment.amount),
+              0,
+            ),
+          )}
         </span>
       </div>
     </div>

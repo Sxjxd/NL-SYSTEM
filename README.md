@@ -27,7 +27,11 @@ Open `http://localhost:3000` (or whichever port `next dev` reports).
 
 Production and local development both point at the same Postgres (Supabase) instance — there's no separate local database. Set `DATABASE_URL` and `DIRECT_URL` in `.env` — see `.env.example` for the format.
 
-Schema is in `prisma/schema.prisma`. `prisma/migrations/` holds one `migration.sql` per schema change for history/documentation, but **use `prisma db push` to actually apply schema changes** right now:
+Schema is in `prisma/schema.prisma`. `prisma/migrations/` holds one `migration.sql` per schema change.
+
+The tenant foundation (`prisma/migrations/20261202120000_tenant_foundation`) must be applied with that SQL file **before** deploying the app version that expects `businessId`. It backfills every existing row onto Nitro Labs and does not delete shop data. `prisma db push` alone will not insert the Nitro Labs business row. See `docs/ROADMAP.md` for the exact order.
+
+Older schema changes were applied with `prisma db push` because migration history was never baselined:
 
 ```bash
 npx prisma db push
@@ -41,7 +45,7 @@ On Windows, if Prisma generation fails with `EPERM` on the query engine DLL, sto
 
 ## Auth
 
-Single-owner login is gated by `src/middleware.ts` using a signed session cookie. Set `AUTH_USERNAME`, `AUTH_PASSWORD`, and `AUTH_SECRET` in your environment to enable it. If `AUTH_PASSWORD` is unset, auth is bypassed (local dev convenience only — always set it in production).
+Single-owner login is gated by `src/proxy.ts` using a signed session cookie. Set `AUTH_USERNAME`, `AUTH_PASSWORD`, and `AUTH_SECRET` in your environment to enable it. If `AUTH_PASSWORD` is unset, auth is bypassed in local dev only. Production returns 503 until it is set.
 
 ## Tests
 

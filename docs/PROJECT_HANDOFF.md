@@ -10,6 +10,8 @@ The owner is the only intended user for now. Prioritize fast data entry, clear f
 
 Deployed to production on Vercel, backed by Supabase Postgres, behind a single-owner login gate. This is not a local-only prototype anymore.
 
+Where the system is going (multi-business data model, storefront boundary, phased work) is in `docs/ARCHITECTURE.md` and `docs/ROADMAP.md`. Phase 1 adds a business id to existing rows without deleting them. Apply that migration before deploying it.
+
 ### Core modules (original scope)
 
 - Dashboard with month mode, custom date range, always-visible quick presets (Today, 7/30/90/365 days, This FY).
@@ -70,7 +72,7 @@ Deployed to production on Vercel, backed by Supabase Postgres, behind a single-o
 
 ### Auth & infrastructure
 
-- Single-owner login gate: `src/middleware.ts` + `src/lib/auth.ts`, signed session cookie, `AUTH_USERNAME`/`AUTH_PASSWORD`/`AUTH_SECRET` env vars.
+- Single-owner login gate: `src/proxy.ts` + `src/lib/auth.ts`, signed session cookie, `AUTH_USERNAME`/`AUTH_PASSWORD`/`AUTH_SECRET` env vars.
 - Production database is Supabase Postgres. Schema changes ship via `prisma db push` plus a hand-written `prisma/migrations/<name>/migration.sql` for documentation — `prisma migrate dev`/`deploy` are currently blocked by migration-history drift (see `docs/NEXT_STEPS.md`).
 - Unit tests (`vitest`) cover invoice financials, returns math, stock derivation, unit costing, and the Sales Ledger filter/query builder.
 - Optional SKU/variant photos via Supabase Storage (`sku-photos` bucket, `src/lib/storage.ts`) — needs `SUPABASE_URL`/`SUPABASE_STORAGE_KEY` set or the upload UI just no-ops.
