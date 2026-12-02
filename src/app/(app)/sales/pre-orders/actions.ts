@@ -33,12 +33,21 @@ export async function setFulfillmentStatus(
   try {
     const invoice = await prisma.invoice.findFirst({
       where: { OR: [{ invoiceNo }, { invoiceNo: `#${invoiceNo}` }] },
-      select: { id: true },
+      select: { id: true, dispatchedAt: true, deliveredAt: true },
     });
     if (!invoice) return { error: "Invoice not found." };
+    const now = new Date();
+    const next = parsed.data.fulfillmentStatus;
     await prisma.invoice.update({
       where: { id: invoice.id },
-      data: { fulfillmentStatus: parsed.data.fulfillmentStatus },
+      data: {
+        fulfillmentStatus: next,
+        dispatchedAt:
+          next === "DISPATCHED" || next === "DELIVERED"
+            ? invoice.dispatchedAt ?? now
+            : invoice.dispatchedAt,
+        deliveredAt: next === "DELIVERED" ? invoice.deliveredAt ?? now : invoice.deliveredAt,
+      },
     });
   } catch (error) {
     return { error: toActionError(error, "Could not update the delivery stage.") };

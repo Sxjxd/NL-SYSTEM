@@ -46,6 +46,20 @@ enum FulfillmentStatus {
   DELIVERED
 }
 
+enum PurchaseOrderStatus {
+  DRAFT
+  ORDERED
+  PARTLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+enum SupplierPaymentMethod {
+  BANK
+  CASH
+  CARD
+}
+
 /// One shop or company. Nitro Labs is biz_nitro_labs.
 model Business {
   id        String   @id
@@ -65,7 +79,10 @@ model Business {
   invoices      Invoice[]
   invoiceItems  InvoiceItem[]
   payments      Payment[]
-  suppliers     Supplier[]
+  suppliers       Supplier[]
+  purchaseOrders   PurchaseOrder[]
+  purchaseOrderLines PurchaseOrderLine[]
+  supplierPayments SupplierPayment[]
   expenses      Expense[]
   stockIns      StockIn[]
   adjustments   StockAdjustment[]
@@ -143,6 +160,7 @@ model Variant {
   adjustments  StockAdjustment[]
   invoiceItems InvoiceItem[]
   exchangeItems ExchangeItem[]
+  purchaseOrderLines PurchaseOrderLine[]
 
   movements    InventoryMovement[]
 
@@ -183,6 +201,10 @@ model Invoice {
   discountAmount Int       @default(0)
   preferredPaymentMethod PaymentMethod?
   isPreOrder Boolean       @default(false)
+  courier String?
+  trackingNumber String?
+  dispatchedAt DateTime?
+  deliveredAt DateTime?
 
   customerId String?
   business   Business      @relation(fields: [businessId], references: [id], onDelete: Restrict)
@@ -258,6 +280,7 @@ model StockIn {
   businessId   String
   variantId String
   supplierId   String?
+  purchaseOrderLineId String?
   receivedDate DateTime @default(now())
   qty          Int
   unitCost     Int
@@ -269,6 +292,7 @@ model StockIn {
   business     Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
   variant      Variant  @relation(fields: [variantId], references: [id], onDelete: Cascade)
   supplierRecord Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  purchaseOrderLine PurchaseOrderLine? @relation(fields: [purchaseOrderLineId], references: [id], onDelete: SetNull)
   movements    InventoryMovement[]
 
   createdAt    DateTime @default(now())
@@ -277,6 +301,7 @@ model StockIn {
   @@index([businessId])
   @@index([variantId])
   @@index([supplierId])
+  @@index([purchaseOrderLineId])
   @@index([receivedDate])
 }
 
@@ -291,6 +316,7 @@ model Supplier {
 
   business Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
   stockIns StockIn[]
+  purchaseOrders PurchaseOrder[]
 
   @@unique([businessId, name])
   @@index([businessId])
@@ -456,6 +482,72 @@ model InventoryMovement {
   @@index([variantId])
   @@index([invoiceItemId])
   @@index([occurredAt])
+}
+
+model PurchaseOrder {
+  id               String              @id @default(cuid())
+  businessId       String
+  poNumber         String
+  supplierId       String
+  status           PurchaseOrderStatus @default(DRAFT)
+  expectedArrival  DateTime?
+  orderedAt        DateTime?
+  shippingCost     Int                 @default(0)
+  notes            String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  business Business            @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  supplier Supplier            @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  lines    PurchaseOrderLine[]
+  payments SupplierPayment[]
+
+  @@unique([businessId, poNumber])
+  @@index([businessId])
+  @@index([supplierId])
+  @@index([status])
+  @@index([expectedArrival])
+}
+
+model PurchaseOrderLine {
+  id              String @id @default(cuid())
+  businessId      String
+  purchaseOrderId String
+  variantId       String
+  qty             Int
+  qtyReceived     Int    @default(0)
+  unitCost        Int
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  business      Business      @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  variant       Variant       @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  receipts      StockIn[]
+
+  @@index([businessId])
+  @@index([purchaseOrderId])
+  @@index([variantId])
+}
+
+model SupplierPayment {
+  id              String                @id @default(cuid())
+  businessId      String
+  purchaseOrderId String
+  date            DateTime              @default(now())
+  method          SupplierPaymentMethod
+  amount          Int
+  reference       String?
+  voidedAt        DateTime?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  business      Business      @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+  @@index([purchaseOrderId])
+  @@index([date])
 }
 
 // Sequence storage for generated numbers, including yearly invoice counters.
