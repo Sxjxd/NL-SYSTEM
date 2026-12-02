@@ -18,9 +18,17 @@ enum InvoiceStatus {
 enum PaymentMethod {
   BANK
   CASH
+  CARD
   COD
   TRANSFER
   KOKO
+  OTHER
+}
+
+enum SalesChannel {
+  INSTAGRAM
+  FACEBOOK
+  WALK_IN
   OTHER
 }
 
@@ -201,6 +209,7 @@ model Invoice {
   discountAmount Int       @default(0)
   preferredPaymentMethod PaymentMethod?
   isPreOrder Boolean       @default(false)
+  salesChannel SalesChannel?
   courier String?
   trackingNumber String?
   dispatchedAt DateTime?
@@ -221,6 +230,7 @@ model Invoice {
 
   @@unique([businessId, invoiceNo])
   @@index([businessId])
+  @@index([businessId, issuedDate])
   @@index([issuedDate])
   @@index([status])
   @@index([customerId])
@@ -270,6 +280,7 @@ model Payment {
   updatedAt  DateTime      @updatedAt
 
   @@index([businessId])
+  @@index([businessId, date])
   @@index([invoiceId])
   @@index([date])
   @@index([method])
@@ -361,6 +372,7 @@ model Expense {
   updatedAt     DateTime      @updatedAt
 
   @@index([businessId])
+  @@index([businessId, date])
   @@index([date])
   @@index([category])
   @@index([paymentMethod])

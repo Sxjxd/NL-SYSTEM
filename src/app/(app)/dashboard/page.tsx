@@ -6,6 +6,7 @@ import { formatLkr, formatPct } from "@/lib/format";
 import { percentDelta, priorPeriodBounds, type PeriodDelta } from "@/lib/dashboard";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Page, PageDescription, PageHeader, PageTitle } from "@/components/ui/page";
 import { Table, TBody, THead, TD, TH } from "@/components/ui/table";
 import { DashboardFilters } from "./DashboardFilters";
@@ -128,6 +129,9 @@ export default async function DashboardPage({
             {invoices.length} invoice{invoices.length !== 1 ? "s" : ""}
           </PageDescription>
         </div>
+        <Button asChild variant="outline" size="sm">
+          <Link prefetch={false} href="/reports">Sales & profit</Link>
+        </Button>
       </PageHeader>
 
       {/* Filter card */}
@@ -185,7 +189,36 @@ export default async function DashboardPage({
             View all →
           </Link>
         </div>
-        <div className="overflow-auto">
+        <div className="divide-y divide-zinc-100 md:hidden">
+          {invoices.length === 0 ? (
+            <p className="px-4 py-8 text-center text-sm text-zinc-400">No invoices for this period.</p>
+          ) : (
+            invoices.slice(0, 20).map((inv) => {
+              const stats = invoiceStatsFromRecord(inv);
+              const slug = encodeURIComponent(inv.invoiceNo.replace("#", ""));
+              return (
+                <Link
+                  key={inv.id}
+                  prefetch={false}
+                  href={`/sales/${slug}`}
+                  className="flex items-start justify-between gap-3 px-4 py-3"
+                >
+                  <span>
+                    <span className="block font-medium">{inv.invoiceNo}</span>
+                    <span className="block text-xs text-zinc-500">
+                      {inv.customer?.name ?? "No customer"} · {inv.issuedDate.toISOString().slice(0, 10)}
+                    </span>
+                  </span>
+                  <span className="text-right text-sm tabular-nums">
+                    <span className="block font-medium">{formatLkr(stats.revenue)}</span>
+                    <span className="block text-xs text-zinc-500">{formatLkr(stats.gp)}</span>
+                  </span>
+                </Link>
+              );
+            })
+          )}
+        </div>
+        <div className="hidden overflow-auto md:block">
           <Table>
             <THead>
               <tr>

@@ -7,7 +7,8 @@ import { toActionError } from "@/lib/errors";
 import { lockInvoiceSequence, lockStockParticipants } from "@/lib/locks";
 import { resolveCustomer } from "@/lib/resolve-customer";
 import { onHandQty, postSaleOrReservation } from "@/lib/stock-post";
-import { paymentMethodValues } from "@/lib/payment-methods";
+import { canonicalPaymentMethod, paymentMethodValues } from "@/lib/payment-methods";
+import { parseSalesChannel } from "@/lib/sales-channel";
 import { PaymentMethod } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -193,7 +194,10 @@ export async function createSale(
           status: "ISSUED",
           shippingCharge,
           discountAmount,
-          preferredPaymentMethod: v.preferredPaymentMethod as PaymentMethod,
+          preferredPaymentMethod: v.preferredPaymentMethod
+            ? (canonicalPaymentMethod(v.preferredPaymentMethod) as PaymentMethod)
+            : undefined,
+          salesChannel: parseSalesChannel(formData.get("salesChannel")),
           isPreOrder,
           fulfillmentStatus: isPreOrder ? "AWAITING_SHIPMENT" : "DELIVERED",
           customerId: customer.id,
@@ -246,7 +250,7 @@ export async function createSale(
             businessId,
             invoiceId: invoice.id,
             date: issuedDate,
-            method: paymentMethod as PaymentMethod,
+            method: canonicalPaymentMethod(paymentMethod) as PaymentMethod,
             amount: Number(v.paymentAmount),
           },
         });

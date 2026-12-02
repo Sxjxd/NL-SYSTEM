@@ -320,6 +320,7 @@ export default async function InvoiceDetailPage({
                   shippingCharge: inv.shippingCharge,
                   discountAmount: inv.discountAmount,
                   preferredPaymentMethod: inv.preferredPaymentMethod ?? "BANK",
+                  salesChannel: inv.salesChannel ?? "",
                   notes: inv.notes ?? "",
                   status: inv.status,
                   items: inv.items.map((item) => ({

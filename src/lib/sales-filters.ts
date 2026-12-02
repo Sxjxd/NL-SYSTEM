@@ -61,10 +61,14 @@ export function buildSalesInvoiceWhere(
   }
 
   if (filters.payMethod !== "all") {
+    const method =
+      filters.payMethod === "BANK" || filters.payMethod === "TRANSFER"
+        ? { in: ["BANK", "TRANSFER"] as PaymentMethodValue[] }
+        : (filters.payMethod as PaymentMethodValue);
     clauses.push({
       payments: {
         some: {
-          method: filters.payMethod as PaymentMethodValue,
+          method,
           voidedAt: null,
         },
       },

@@ -62,7 +62,7 @@ export default function ImportPage() {
             </p>
             <ImportExpensesForm />
             <p className="text-xs text-zinc-500">
-              `paymentMethod` must be one of: BANK, CASH, TRANSFER, COD, KOKO, OTHER.
+              `paymentMethod` must be one of: BANK, CASH, CARD, COD, KOKO, OTHER. BANK is bank transfer. Older files may say TRANSFER; that is saved as bank transfer.
             </p>
           </CardContent>
         </Card>

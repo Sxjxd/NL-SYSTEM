@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { csvFilename, toCsv } from "@/lib/csv";
 import { invoiceStatsFromRecord } from "@/lib/invoice-queries";
 import { computeInventoryRow } from "@/lib/inventory";
+import { canonicalPaymentMethod } from "@/lib/payment-methods";
 
 export const exportDatasets = [
   "variants",
@@ -189,7 +190,7 @@ export async function buildExportCsv(dataset: ExportDataset) {
       const rows = payments.map((payment) => ({
         invoiceNo: payment.invoice.invoiceNo,
         date: payment.date.toISOString().slice(0, 10),
-        method: payment.method,
+        method: canonicalPaymentMethod(payment.method),
         amount: payment.amount,
         reference: payment.reference ?? "",
         voidedAt: payment.voidedAt?.toISOString() ?? "",
@@ -212,7 +213,7 @@ export async function buildExportCsv(dataset: ExportDataset) {
         category: expense.category,
         description: expense.description,
         amount: expense.amount,
-        paymentMethod: expense.paymentMethod,
+        paymentMethod: canonicalPaymentMethod(expense.paymentMethod),
         notes: expense.notes ?? "",
       }));
       return { filename: csvFilename("expenses"), content: toCsv(headers, rows) };
