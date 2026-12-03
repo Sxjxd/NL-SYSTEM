@@ -1,7 +1,9 @@
 "use server";
 
-import { requireCapability } from "@/lib/access";
+import { isDenied, requireCapabilityAction } from "@/lib/access";
 import { recordAudit } from "@/lib/audit-log";
+import { resolveDiscountCode } from "@/lib/discount-apply";
+import { formatLkr } from "@/lib/format";
 import { prisma, resolveBusinessId } from "@/lib/prisma";
 import { effectiveUnitCost } from "@/lib/costing";
 import { toActionError } from "@/lib/errors";
@@ -67,6 +69,7 @@ const updateInvoiceSchema = z.object({
   customerAddress: optionalText(240),
   shippingCharge: optionalMoney(z.coerce.number().int().nonnegative()),
   discountAmount: optionalMoney(z.coerce.number().int().nonnegative()),
+  discountCode: optionalText(40),
   preferredPaymentMethod: z.enum(paymentMethods),
   salesChannel: z.string().optional(),
   items: z.array(invoiceItemSchema).min(1),
@@ -120,7 +123,8 @@ export async function addPayment(
   _prevState: PaymentActionState,
   formData: FormData,
 ): Promise<PaymentActionState> {
-  await requireCapability("sales");
+  const actor = await requireCapabilityAction("sales");
+  if (isDenied(actor)) return actor;
   const parsed = addPaymentSchema.safeParse({
     invoiceNo: formData.get("invoiceNo"),
     date: formData.get("date"),
@@ -162,7 +166,7 @@ export async function addPayment(
         throw new Error(`Payment exceeds remaining balance (${balance} LKR).`);
       }
 
-      await tx.payment.create({
+      const payment = await tx.payment.create({
         data: {
           businessId: await resolveBusinessId(),
           invoiceId: invoice.id,
@@ -171,6 +175,14 @@ export async function addPayment(
           amount: v.amount,
           reference: v.reference?.trim() || null,
         },
+        select: { id: true },
+      });
+      await recordAudit(tx, actor, {
+        action: "payment.add",
+        entityType: "Payment",
+        entityId: payment.id,
+        summary: `${actor.name} recorded ${formatLkr(v.amount)} ${canonicalPaymentMethod(v.method)} on ${invoice.invoiceNo}.`,
+        after: { amount: v.amount, method: canonicalPaymentMethod(v.method) },
       });
     });
   } catch (error) {
@@ -178,7 +190,6 @@ export async function addPayment(
   }
 
   revalidateInvoicePaths(invoiceParam);
-  await recordAudit({ action: "addPayment", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 
@@ -191,7 +202,8 @@ export async function setInvoiceStatus(
   _prevState: ReturnActionState,
   formData: FormData,
 ): Promise<ReturnActionState> {
-  await requireCapability("sales");
+  const actor = await requireCapabilityAction("sales");
+  if (isDenied(actor)) return actor;
   const parsed = statusSchema.safeParse({
     invoiceNo: formData.get("invoiceNo"),
     status: formData.get("status"),
@@ -327,6 +339,17 @@ export async function setInvoiceStatus(
         where: { id: invoice.id },
         data: { status: parsed.data.status },
       });
+      await recordAudit(tx, actor, {
+        action: parsed.data.status === "CANCELLED" ? "sale.void" : "sale.update",
+        entityType: "Invoice",
+        entityId: invoice.id,
+        summary:
+          parsed.data.status === "CANCELLED"
+            ? `${actor.name} voided invoice ${invoice.invoiceNo}.`
+            : `${actor.name} set invoice ${invoice.invoiceNo} to ${parsed.data.status}.`,
+        before: { status: invoice.status },
+        after: { status: parsed.data.status },
+      });
     });
   } catch (error) {
     return {
@@ -335,7 +358,6 @@ export async function setInvoiceStatus(
   }
 
   revalidateInvoicePaths(invoiceParam);
-  await recordAudit({ action: "setInvoiceStatus", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 
@@ -343,7 +365,8 @@ export async function voidInvoice(
   _prevState: ReturnActionState,
   formData: FormData,
 ): Promise<ReturnActionState> {
-  await requireCapability("sales");
+  const actor = await requireCapabilityAction("sales");
+  if (isDenied(actor)) return actor;
   const parsed = statusSchema.pick({ invoiceNo: true }).safeParse({
     invoiceNo: formData.get("invoiceNo"),
   });
@@ -402,6 +425,14 @@ export async function voidInvoice(
         where: { id: invoice.id },
         data: { status: "CANCELLED" },
       });
+      await recordAudit(tx, actor, {
+        action: "sale.void",
+        entityType: "Invoice",
+        entityId: invoice.id,
+        summary: `${actor.name} voided invoice ${invoice.invoiceNo}.`,
+        before: { status: invoice.status },
+        after: { status: "CANCELLED" },
+      });
     });
   } catch (error) {
     return {
@@ -411,7 +442,6 @@ export async function voidInvoice(
   }
 
   revalidateInvoicePaths(invoiceParam);
-  await recordAudit({ action: "voidInvoice", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 
@@ -419,7 +449,8 @@ export async function updateInvoice(
   _prevState: InvoiceActionState,
   formData: FormData,
 ): Promise<InvoiceActionState> {
-  await requireCapability("sales");
+  const actor = await requireCapabilityAction("sales");
+  if (isDenied(actor)) return actor;
   const rawItems = formData.get("items");
   let items: unknown = [];
   if (typeof rawItems === "string") {
@@ -439,6 +470,7 @@ export async function updateInvoice(
     customerAddress: formData.get("customerAddress"),
     shippingCharge: formData.get("shippingCharge"),
     discountAmount: formData.get("discountAmount"),
+    discountCode: formData.get("discountCode"),
     preferredPaymentMethod: formData.get("preferredPaymentMethod"),
     salesChannel: formData.get("salesChannel") || undefined,
     notes: formData.get("notes"),
@@ -454,17 +486,22 @@ export async function updateInvoice(
   const shippingCharge = Number.isFinite(v.shippingCharge as number)
     ? Number(v.shippingCharge)
     : 0;
-  const discountAmount = Number.isFinite(v.discountAmount as number)
+  let discountAmount = Number.isFinite(v.discountAmount as number)
     ? Number(v.discountAmount)
     : 0;
+  const discountCodeInput = (v.discountCode ?? "").trim();
+  if (discountCodeInput && discountAmount > 0) {
+    return { error: "Use a discount code or an amount, not both." };
+  }
   const itemsTotal = v.items.reduce(
     (sum, item) => sum + item.qty * item.unitPrice,
     0,
   );
-  if (discountAmount > itemsTotal + shippingCharge) {
+  if (!discountCodeInput && discountAmount > itemsTotal + shippingCharge) {
     return { error: "Discount cannot exceed the item total plus shipping." };
   }
-  const newTotal = itemsTotal + shippingCharge - discountAmount;
+  let appliedCode: string | null = null;
+  let catalogDiscountId: string | null = null;
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -477,7 +514,7 @@ export async function updateInvoice(
       const skus = [...new Set(v.items.map((item) => item.sku.trim()))];
       const skuRows = await tx.variant.findMany({
         where: { sku: { in: skus }, active: true },
-        select: { id: true, sku: true },
+        select: { id: true, sku: true, productId: true },
       });
       if (skuRows.length !== skus.length) {
         const found = new Set(skuRows.map((row) => row.sku));
@@ -514,6 +551,23 @@ export async function updateInvoice(
         );
       }
 
+      if (discountCodeInput) {
+        const productBySku = new Map(skuRows.map((row) => [row.sku, row.productId]));
+        const quote = await resolveDiscountCode(
+          tx,
+          discountCodeInput,
+          v.items.map((item) => ({
+            productId: productBySku.get(item.sku.trim()) ?? "",
+            qty: item.qty,
+            unitPrice: item.unitPrice,
+          })),
+        );
+        if ("error" in quote) throw new Error(quote.error);
+        discountAmount = quote.discountAmount;
+        appliedCode = quote.discountCode;
+        catalogDiscountId = quote.catalogDiscountId;
+      }
+      const newTotal = itemsTotal + shippingCharge - discountAmount;
       const paid = sumActivePayments(invoice.payments);
       if (paid > newTotal) {
         throw new Error(
@@ -598,6 +652,8 @@ export async function updateInvoice(
           customerId: customer.id,
           shippingCharge,
           discountAmount,
+          discountCode: appliedCode,
+          catalogDiscountId,
           preferredPaymentMethod: canonicalPaymentMethod(v.preferredPaymentMethod) as PaymentMethod,
           salesChannel: parseSalesChannel(v.salesChannel),
           notes: v.notes?.trim() || null,
@@ -618,6 +674,16 @@ export async function updateInvoice(
             : `Sale ${invoice.invoiceNo}`,
         );
       }
+      await recordAudit(tx, actor, {
+        action: "sale.update",
+        entityType: "Invoice",
+        entityId: invoice.id,
+        summary: appliedCode
+          ? `${actor.name} updated invoice ${invoice.invoiceNo} to ${formatLkr(newTotal)} with code ${appliedCode}.`
+          : `${actor.name} updated invoice ${invoice.invoiceNo} to ${formatLkr(newTotal)}.`,
+        before: { discountAmount: invoice.discountAmount, discountCode: invoice.discountCode },
+        after: { discountAmount, discountCode: appliedCode, total: newTotal },
+      });
     });
   } catch (error) {
     return {
@@ -627,7 +693,6 @@ export async function updateInvoice(
   }
 
   revalidateInvoicePaths(invoiceParam);
-  await recordAudit({ action: "updateInvoice", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 
@@ -635,7 +700,8 @@ export async function updatePayment(
   _prevState: PaymentActionState,
   formData: FormData,
 ): Promise<PaymentActionState> {
-  await requireCapability("sales");
+  const actor = await requireCapabilityAction("sales");
+  if (isDenied(actor)) return actor;
   const parsed = updatePaymentSchema.safeParse({
     invoiceNo: formData.get("invoiceNo"),
     paymentId: formData.get("paymentId"),
@@ -693,13 +759,20 @@ export async function updatePayment(
           reference: v.reference?.trim() || null,
         },
       });
+      await recordAudit(tx, actor, {
+        action: "payment.update",
+        entityType: "Payment",
+        entityId: v.paymentId,
+        summary: `${actor.name} updated a payment on ${invoice.invoiceNo} to ${formatLkr(v.amount)}.`,
+        before: { amount: target.amount, method: target.method },
+        after: { amount: v.amount, method: canonicalPaymentMethod(v.method) },
+      });
     });
   } catch (error) {
     return { error: toActionError(error, "Could not update payment. Please try again.") };
   }
 
   revalidateInvoicePaths(invoiceParam);
-  await recordAudit({ action: "updatePayment", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 
@@ -707,7 +780,8 @@ export async function deletePayment(
   _prevState: PaymentActionState,
   formData: FormData,
 ): Promise<PaymentActionState> {
-  await requireCapability("sales");
+  const actor = await requireCapabilityAction("sales");
+  if (isDenied(actor)) return actor;
   const parsed = paymentIdSchema.safeParse({
     invoiceNo: formData.get("invoiceNo"),
     paymentId: formData.get("paymentId"),
@@ -723,6 +797,7 @@ export async function deletePayment(
         where,
         select: {
           id: true,
+          invoiceNo: true,
           status: true,
           payments: { where: { id: parsed.data.paymentId } },
         },
@@ -739,6 +814,13 @@ export async function deletePayment(
         where: { id: payment.id },
         data: { voidedAt: new Date() },
       });
+      await recordAudit(tx, actor, {
+        action: "payment.remove",
+        entityType: "Payment",
+        entityId: payment.id,
+        summary: `${actor.name} removed ${formatLkr(payment.amount)} from ${invoice.invoiceNo}.`,
+        after: { amount: payment.amount, voided: true },
+      });
     });
     revalidateInvoicePaths(invoiceParam);
   } catch (error) {
@@ -747,7 +829,6 @@ export async function deletePayment(
     };
   }
 
-  await recordAudit({ action: "deletePayment", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 
@@ -778,7 +859,8 @@ export async function processReturn(
   _prevState: ReturnActionState,
   formData: FormData,
 ): Promise<ReturnActionState> {
-  await requireCapability("sales");
+  const actor = await requireCapabilityAction("sales");
+  if (isDenied(actor)) return actor;
   const rawReturns = formData.get("returns");
   const rawExchanges = formData.get("exchanges");
   let returns: unknown = [];
@@ -1047,6 +1129,14 @@ export async function processReturn(
           "Refund would exceed payments collected on this invoice.",
         );
       }
+      const returnedQty = v.returns.reduce((sum, line) => sum + line.qty, 0);
+      await recordAudit(tx, actor, {
+        action: "sale.return",
+        entityType: "Invoice",
+        entityId: invoice.id,
+        summary: `${actor.name} returned ${returnedQty} on ${invoice.invoiceNo} and refunded ${formatLkr(refundAmount)}.`,
+        after: { qty: returnedQty, refundAmount },
+      });
     });
   } catch (error) {
     return {
@@ -1056,7 +1146,6 @@ export async function processReturn(
   }
 
   revalidateInvoicePaths(invoiceParam);
-  await recordAudit({ action: "processReturn", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 

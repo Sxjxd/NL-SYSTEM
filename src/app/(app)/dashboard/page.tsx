@@ -133,7 +133,7 @@ export default async function DashboardPage({
           </PageDescription>
         </div>
         <Button asChild variant="outline" size="sm">
-          <Link prefetch={false} href="/reports">Sales & profit</Link>
+          <Link prefetch={false} href="/reports">{showProfit ? "Sales & profit" : "Sales"}</Link>
         </Button>
       </PageHeader>
 

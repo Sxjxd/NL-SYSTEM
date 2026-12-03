@@ -20,6 +20,7 @@ export function EditSkuForm({
   categories,
   effectiveCost,
   latestStockIn,
+  showCost = true,
 }: {
   variant: {
     sku: string;
@@ -42,6 +43,7 @@ export function EditSkuForm({
     unitCost: number;
     extraCost: number | null;
   } | null;
+  showCost?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(updateSku, {});
 
@@ -226,11 +228,11 @@ export function EditSkuForm({
             </div>
           </div>
         </>
-      ) : (
+      ) : showCost ? (
         <Alert tone="warning" className="md:col-span-2">
           No stock-in recorded yet. Unit cost is set when receiving stock.
         </Alert>
-      )}
+      ) : null}
 
       <div className="md:col-span-2">
         <Button className="w-full" disabled={pending}>

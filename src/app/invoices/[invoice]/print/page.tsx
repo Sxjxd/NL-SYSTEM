@@ -1,6 +1,8 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { currentActor } from "@/lib/actor";
+import { homeForRole, roleAllows } from "@/lib/permissions";
 import { formatLkr } from "@/lib/format";
 import { invoiceFinancialsFromRecord } from "@/lib/invoices";
 import { toReturnRecordInput } from "@/lib/invoice-queries";
@@ -28,6 +30,8 @@ export default async function PrintableInvoicePage({
 }: {
   params: Promise<{ invoice: string }>;
 }) {
+  const actor = await currentActor();
+  if (!actor.active || !roleAllows(actor.role, "sales")) redirect(homeForRole(actor.role));
   const { invoice } = await params;
   const { decoded, where } = invoiceLookup(invoice);
   const inv = await prisma.invoice.findFirst({

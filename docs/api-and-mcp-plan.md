@@ -1,54 +1,49 @@
 # API and MCP plan
 
-The storefront and later assistants talk to this ERP over `/api/v1`. They do not open the database. Money math stays in `src/lib`. Amounts are whole LKR.
+The assistant and a future storefront talk to this ERP over `/api/v1`. They do not open the database. Money math stays in `src/lib`. Amounts are whole LKR.
 
 ## Keys
 
-Each business can mint a key. The database stores a prefix and a SHA-256 hash, never the secret. A key has scopes and can be revoked. The secret is shown once, when it is created.
+The owner mints a key on `/settings/api-keys`. The database stores a 12-character prefix and a SHA-256 hash, never the secret. The secret is `nl_live_` plus 32 base64url characters and is shown once. Revoke sets `revokedAt`. The row stays.
 
-Scopes:
+Scopes the screen offers:
 
-- `catalog:read` — active products, sell prices, available quantity
-- `stock:read` — on-hand and reserved counts, still no cost
-- `orders:write` — create a sale or pre-order
-- `reports:read` — sales summary for the owner key only
+- `catalog:read` — active products, published collections, open discounts, sell prices, available quantity. No cost.
+- `stock:read` — on-hand, reserved, and available for one SKU. No cost.
+- `reports:read` — Colombo today summary and the attention list, including profit. Label: "Shop summary, including profit."
 
-`GET /api/v1/health` needs no key. `GET /api/v1/products` needs `catalog:read` and returns only Active products.
+`orders:write` is reserved. The screen does not offer it. There is no `POST /api/v1/orders`.
 
-## Errors
+`GET /api/v1/health` needs no key.
 
-```json
-{ "error": { "code": "unauthorized", "message": "Send the API key as a bearer token." } }
-```
+A missing, empty, unknown, or revoked bearer token is `401` with "Send a valid API key as a bearer token." A valid key without the scope is `403` with "This key cannot do that." A bad query is `400` with "Check the query and try again." More than 60 calls a minute for one key is `429` with code `invalid` and `Retry-After`.
 
-Codes: `unauthorized`, `forbidden`, `not_found`, `invalid`, `conflict`.
+## Endpoints
 
-## Pagination
+| Method and path | Scope | Returns |
+| --- | --- | --- |
+| `GET /api/v1/health` | none | `{ ok, version }` |
+| `GET /api/v1/products` | `catalog:read` | Active products and variants |
+| `GET /api/v1/products/{id}` | `catalog:read` | One active product, or 404 |
+| `GET /api/v1/stock?sku=` | `stock:read` | `{ sku, onHand, reserved, available }` |
+| `GET /api/v1/collections` | `catalog:read` | Published collections and active product ids and names |
+| `GET /api/v1/discounts` | `catalog:read` | Discounts whose window contains now |
+| `GET /api/v1/summary` | `reports:read` | Today: revenue, collected, orders, gross profit, net profit, outstanding |
+| `GET /api/v1/attention` | `reports:read` | Low stock, unpaid invoices, draft count, owed to suppliers |
 
-List routes take `limit` (max 100) and `offset`. The body includes `page.next`, which is the next offset or null.
+List routes use `limit` (default 50, max 100) and `offset`. `page.next` is the next offset or null.
 
 ## Idempotency
 
-`POST /api/v1/orders` will require an `Idempotency-Key` header. The first response is stored on `IdempotencyKey` for that business. The same key and the same request returns that response. A reused key with a different body returns `conflict`. The table is in place. The order route is not built yet.
+`idempotencyDecision` is ready for a later order route. No route calls it. The same key and body would replay. A different body would be `409` `conflict`.
 
-## Endpoints to add next
+## MCP contract
 
-- `GET /api/v1/products/{id}` — one active product
-- `GET /api/v1/stock` — availability by SKU (`stock:read`)
-- `POST /api/v1/orders` — a sale or pre-order and its deposit (`orders:write`, idempotency key)
-- `GET /api/v1/orders/{id}` — status for the storefront
-- `GET /api/v1/summary` — revenue, orders, and what needs attention today (`reports:read`, owner scope)
-- `GET /api/v1/attention` — low stock after incoming orders, unpaid balances, drafts
+Not implemented. One assistant holds one key. A marketing key cannot call `today`.
 
-Costs, suppliers, and customer lists stay off these routes.
-
-## MCP
-
-An MCP server would be a thin wrapper. It holds one API key and exposes tools that call these routes:
-
-- `store_health` → `GET /health`
-- `list_products` → `GET /products`
-- `stock_for_sku` → `GET /stock?sku=`
-- `today` → `GET /summary` and `GET /attention`
-
-An owner can then ask an assistant how the shop is doing and what needs attention, and the assistant only sees what that key allows. A marketing key cannot read profit. An owner key can.
+| Tool the assistant would call later | HTTP |
+| --- | --- |
+| `store_health` | `GET /api/v1/health` |
+| `list_products` | `GET /api/v1/products` |
+| `stock_for_sku` | `GET /api/v1/stock?sku=` |
+| `today` | `GET /api/v1/summary` and `GET /api/v1/attention` |

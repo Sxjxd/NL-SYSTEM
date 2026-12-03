@@ -2,6 +2,8 @@ import Link from "next/link";
 import { formatLkr, formatLkrCompact } from "@/lib/format";
 import { colomboDay, resolvePeriod } from "@/lib/periods";
 import { loadSalesReport } from "@/lib/sales-report-data";
+import { toClientReport } from "@/lib/redact";
+import { requireCapability } from "@/lib/access";
 import { Page } from "@/components/ui/page";
 import { ReportHeader } from "./ReportHeader";
 import { SalesDashboard } from "./SalesDashboard";
@@ -13,9 +15,11 @@ export default async function ReportsPage({
 }: {
   searchParams?: Promise<{ period?: string; start?: string; end?: string; view?: string }>;
 }) {
+  await requireCapability("sales");
   const sp = (await searchParams) ?? {};
   const period = resolvePeriod({ preset: sp.period, now: new Date(), start: sp.start, end: sp.end });
-  const report = await loadSalesReport(period);
+  const loaded = await loadSalesReport(period);
+  const report = toClientReport(loaded);
   const view = sp.view === "details" ? "details" : "overview";
   const query = new URLSearchParams({ period: period.preset });
   if (period.preset === "custom") {
@@ -34,26 +38,28 @@ export default async function ReportsPage({
         preset={period.preset}
         startDay={startDay}
         endDay={endDay}
-        csvHref={csvHref}
+        csvHref={loaded.showProfit ? csvHref : ""}
+        showCsv={loaded.showProfit}
+        title={loaded.showProfit ? "Sales & profit" : "Sales"}
         view={view}
         overviewHref={overviewHref}
         detailsHref={detailsHref}
       />
       {view === "details" ? (
-        <Details report={report} />
+        <Details report={loaded} />
       ) : (
         <SalesDashboard
-          showProfit={report.showProfit}
-          current={report.current}
-          prior={report.prior}
-          outstanding={report.outstanding}
-          preOrderDeposits={report.preOrderDeposits}
-          preOrderDue={report.preOrderDue}
-          supplierOwed={report.supplierOwed}
-          stockValue={report.stockValue}
-          openRows={report.openRows}
-          lowStock={report.lowStock}
-          deadStock={report.deadStock}
+          showProfit={loaded.showProfit}
+          current={(loaded.showProfit ? loaded.current : report.current) as typeof loaded.current}
+          prior={(loaded.showProfit ? loaded.prior : report.prior) as typeof loaded.prior}
+          outstanding={loaded.outstanding}
+          preOrderDeposits={loaded.preOrderDeposits}
+          preOrderDue={loaded.preOrderDue}
+          supplierOwed={loaded.showProfit ? loaded.supplierOwed : null}
+          stockValue={loaded.showProfit ? loaded.stockValue : null}
+          openRows={loaded.openRows}
+          lowStock={loaded.showProfit ? loaded.lowStock : report.lowStock}
+          deadStock={loaded.showProfit ? loaded.deadStock : report.deadStock}
           detailsHref={detailsHref}
         />
       )}
@@ -99,25 +105,29 @@ function Details({
           href: "/inventory",
         }))}
       />
-      <DetailList
-        title="Missing cost"
-        empty="Every sold unit in this period has a cost."
-        rows={missing.map((row) => ({
-          key: row.key,
-          label: row.label,
-          value: `${row.missingCostUnits} units`,
-        }))}
-      />
-      <DetailList
-        title="Expenses"
-        empty="No expenses in this period."
-        rows={report.current.expenseCategories.map((row) => ({
-          key: row.category,
-          label: row.category,
-          value: formatLkr(row.amount),
-          href: "/expenses",
-        }))}
-      />
+      {report.showProfit ? (
+        <DetailList
+          title="Missing cost"
+          empty="Every sold unit in this period has a cost."
+          rows={missing.map((row) => ({
+            key: row.key,
+            label: row.label,
+            value: `${row.missingCostUnits} units`,
+          }))}
+        />
+      ) : null}
+      {report.showProfit ? (
+        <DetailList
+          title="Expenses"
+          empty="No expenses in this period."
+          rows={report.current.expenseCategories.map((row) => ({
+            key: row.category,
+            label: row.category,
+            value: formatLkr(row.amount),
+            href: "/expenses",
+          }))}
+        />
+      ) : null}
       <DetailList
         title="All products"
         empty="No sales in this period."

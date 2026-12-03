@@ -363,6 +363,10 @@ export function NewSaleForm({
             />
           </div>
           <div className="md:col-span-2">
+            <Label>Discount code</Label>
+            <Input name="discountCode" maxLength={40} placeholder="Optional" autoComplete="off" />
+          </div>
+          <div className="md:col-span-2">
             <Label>Discount (LKR)</Label>
             <Input
               name="discountAmount"

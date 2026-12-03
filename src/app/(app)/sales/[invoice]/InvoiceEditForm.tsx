@@ -33,6 +33,7 @@ type InvoiceEditFormProps = {
     customerAddress: string;
     shippingCharge: number;
     discountAmount: number;
+    discountCode?: string | null;
     preferredPaymentMethod: PaymentMethodValue;
     salesChannel: string;
     notes: string;
@@ -156,6 +157,10 @@ export function InvoiceEditForm({
             onChange={(e) => setShippingCharge(safeInt(e.target.value, 0))}
             disabled={disabled}
           />
+        </div>
+        <div className="md:col-span-2">
+          <Label>Discount code</Label>
+          <Input name="discountCode" maxLength={40} defaultValue={invoice.discountCode ?? ""} placeholder="Optional" disabled={disabled} />
         </div>
         <div className="md:col-span-1">
           <Label>Discount</Label>

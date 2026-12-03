@@ -46,6 +46,11 @@ enum ProductStatus {
   DRAFT
 }
 
+enum DiscountKind {
+  PERCENT
+  FIXED_LKR
+}
+
 enum StockMovementType {
   RECEIPT
   SALE
@@ -109,6 +114,10 @@ model Business {
   auditLogs     AuditLog[]
   apiKeys       ApiKey[]
   idempotencyKeys IdempotencyKey[]
+  collections   Collection[]
+  collectionProducts CollectionProduct[]
+  catalogDiscounts CatalogDiscount[]
+  storefrontSettings StorefrontSettings?
 }
 
 /// A person who can sign in. Provisioned from the current shared login
@@ -120,11 +129,13 @@ model AppUser {
   email        String?  @unique
   passwordHash String?
   active       Boolean  @default(true)
+  sessionVersion Int    @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   memberships Membership[]
   auditLogs   AuditLog[]
+  apiKeys     ApiKey[]
 }
 
 model Membership {
@@ -158,6 +169,7 @@ model Product {
 
   business Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
   variants Variant[]
+  collectionProducts CollectionProduct[]
 
   @@index([businessId])
   @@index([businessId, status])
@@ -225,6 +237,8 @@ model Invoice {
   fulfillmentStatus FulfillmentStatus @default(DELIVERED)
   shippingCharge Int       @default(0)
   discountAmount Int       @default(0)
+  discountCode String?
+  catalogDiscountId String?
   preferredPaymentMethod PaymentMethod?
   isPreOrder Boolean       @default(false)
   salesChannel SalesChannel?
@@ -236,6 +250,7 @@ model Invoice {
   customerId String?
   business   Business      @relation(fields: [businessId], references: [id], onDelete: Restrict)
   customer   Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  catalogDiscount CatalogDiscount? @relation(fields: [catalogDiscountId], references: [id], onDelete: SetNull)
 
   items      InvoiceItem[]
   payments   Payment[]
@@ -253,6 +268,7 @@ model Invoice {
   @@index([status])
   @@index([customerId])
   @@index([fulfillmentStatus])
+  @@index([catalogDiscountId])
 }
 
 model InvoiceItem {
@@ -591,6 +607,7 @@ model AuditLog {
   action      String
   entityType  String
   entityId    String?
+  summary     String
   before      Json?
   after       Json?
   createdAt   DateTime @default(now())
@@ -613,10 +630,13 @@ model ApiKey {
   revokedAt  DateTime?
   lastUsedAt DateTime?
   createdAt  DateTime  @default(now())
+  createdByUserId String?
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  createdBy AppUser? @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
 
   @@unique([keyHash])
+  @@index([createdByUserId])
   @@index([businessId])
   @@index([prefix])
 }
@@ -635,6 +655,73 @@ model IdempotencyKey {
 
   @@unique([businessId, key])
   @@index([businessId])
+}
+
+model Collection {
+  id          String   @id @default(cuid())
+  businessId  String
+  name        String
+  slug        String
+  published   Boolean  @default(false)
+  position    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  business Business            @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  products CollectionProduct[]
+  discounts CatalogDiscount[]
+
+  @@unique([businessId, slug])
+  @@index([businessId, position])
+}
+
+model CollectionProduct {
+  id           String @id @default(cuid())
+  businessId   String
+  collectionId String
+  productId    String
+  position     Int    @default(0)
+
+  business   Business   @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([collectionId, productId])
+  @@index([businessId])
+  @@index([productId])
+}
+
+model CatalogDiscount {
+  id           String   @id @default(cuid())
+  businessId   String
+  name         String
+  code         String?
+  kind         DiscountKind
+  amount       Int
+  collectionId String?
+  startsAt     DateTime?
+  endsAt       DateTime?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  business   Business    @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  collection Collection? @relation(fields: [collectionId], references: [id], onDelete: SetNull)
+  invoices   Invoice[]
+
+  @@index([businessId, active])
+  @@index([collectionId])
+}
+
+model StorefrontSettings {
+  businessId      String   @id
+  publicName      String
+  announcement    String?
+  instagramHandle String?
+  whatsappPhone   String?
+  updatedAt       DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
 }
 
 model Counter {

@@ -4,13 +4,34 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Pencil, Trash2, X } from "lucide-react";
 import { formatLkr, formatPct } from "@/lib/format";
-import type { InventoryRow } from "@/lib/inventory";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmActionForm } from "@/components/ui/confirm-action";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Table, TBody, TD, TH, THead } from "@/components/ui/table";
-import { removeSku, restoreSku } from "./actions";
+import { removeSku, restoreSku, setCatalogStatus } from "./actions";
+
+type TableRow = {
+  sku: string;
+  brand: string;
+  category: string;
+  modelName: string;
+  sizeLabel: string;
+  color: string | null;
+  active: boolean;
+  targetPrice: number | null;
+  imageUrl: string | null;
+  reorderPoint: number;
+  productId: string;
+  catalogStatus: "ACTIVE" | "DRAFT";
+  soldQty?: number;
+  currentStock: number;
+  onHand: number;
+  reserved: number;
+  available: number;
+  unitCost?: number;
+  hasHistory?: boolean;
+};
 import { RestoreButton } from "@/components/ui/restore-button";
 import { cn } from "@/lib/cn";
 
@@ -27,12 +48,14 @@ type SortKey =
 export function InventoryTable({
   rows,
   showArchived,
-  hideCosts = false,
+  mode,
 }: {
-  rows: InventoryRow[];
+  rows: TableRow[];
   showArchived: boolean;
-  hideCosts?: boolean;
+  mode: "owner" | "shop" | "catalog";
 }) {
+  const showCosts = mode === "owner";
+  const canEdit = mode !== "shop";
   const [query, setQuery] = useState("");
   const [stockFilter, setStockFilter] = useState<StockFilter>("all");
   const [brandFilter, setBrandFilter] = useState("");
@@ -102,21 +125,21 @@ export function InventoryTable({
           return b.currentStock - a.currentStock;
         case "margin-desc": {
           const mA =
-            a.targetPrice && a.unitCost > 0
-              ? (a.targetPrice - a.unitCost) / a.targetPrice
+            a.targetPrice && (a.unitCost ?? 0) > 0
+              ? (a.targetPrice - (a.unitCost ?? 0)) / a.targetPrice
               : -1;
           const mB =
-            b.targetPrice && b.unitCost > 0
-              ? (b.targetPrice - b.unitCost) / b.targetPrice
+            b.targetPrice && (b.unitCost ?? 0) > 0
+              ? (b.targetPrice - (b.unitCost ?? 0)) / b.targetPrice
               : -1;
           return mB - mA;
         }
         case "sold-desc":
-          return b.soldQty - a.soldQty;
+          return (b.soldQty ?? 0) - (a.soldQty ?? 0);
         case "cost-desc":
-          return b.unitCost - a.unitCost;
+          return (b.unitCost ?? 0) - (a.unitCost ?? 0);
         case "cost-asc":
-          return a.unitCost - b.unitCost;
+          return (a.unitCost ?? 0) - (b.unitCost ?? 0);
         default:
           return a.brand.localeCompare(b.brand) || a.sku.localeCompare(b.sku);
       }
@@ -159,7 +182,7 @@ export function InventoryTable({
           <Select
             value={brandFilter}
             onChange={(e) => setBrandFilter(e.target.value)}
-            className="h-8 text-sm w-36"
+            className="h-8 min-w-[11rem] text-sm"
           >
             <option value="">All brands</option>
             {brands.map((b) => (
@@ -185,15 +208,15 @@ export function InventoryTable({
           <Select
             value={sortKey}
             onChange={(e) => setSortKey(e.target.value as SortKey)}
-            className="h-8 text-sm w-44"
+            className="h-8 min-w-[11rem] text-sm"
           >
             <option value="default">Sort: Brand / SKU</option>
             <option value="stock-desc">Sort: Stock high → low</option>
             <option value="stock-asc">Sort: Stock low → high</option>
-            <option value="margin-desc">Sort: Margin high → low</option>
+            {showCosts ? <option value="margin-desc">Sort: Margin high → low</option> : null}
             <option value="sold-desc">Sort: Sold high → low</option>
-            <option value="cost-desc">Sort: Cost high → low</option>
-            <option value="cost-asc">Sort: Cost low → high</option>
+            {showCosts ? <option value="cost-desc">Sort: Cost high → low</option> : null}
+            {showCosts ? <option value="cost-asc">Sort: Cost low → high</option> : null}
           </Select>
 
           {hasActiveFilter && (
@@ -223,14 +246,14 @@ export function InventoryTable({
               <TH>SKU</TH>
               <TH>Product</TH>
               <TH>Variant</TH>
-              {hideCosts ? null : <TH align="right">Cost</TH>}
+              {!showCosts ? null : <TH align="right">Cost</TH>}
               <TH align="right">Target</TH>
-              {hideCosts ? null : <TH align="right">Margin</TH>}
+              {!showCosts ? null : <TH align="right">Margin</TH>}
               <TH align="right">Sold</TH>
               <TH align="right">On hand</TH>
               <TH align="right">Reserved</TH>
               <TH align="right">Sell</TH>
-              <TH align="right">Actions</TH>
+              {canEdit ? <TH align="right">Actions</TH> : null}
             </tr>
           </THead>
           <TBody>
@@ -260,8 +283,8 @@ export function InventoryTable({
             ) : (
               filteredRows.map((row) => {
                 const margin =
-                  row.targetPrice && row.unitCost > 0
-                    ? (row.targetPrice - row.unitCost) / row.targetPrice
+                  row.targetPrice && (row.unitCost ?? 0) > 0
+                    ? (row.targetPrice - (row.unitCost ?? 0)) / row.targetPrice
                     : 0;
                 const outOfStock = row.active && row.currentStock <= 0;
                 const oversold = row.active && row.currentStock < 0;
@@ -296,9 +319,32 @@ export function InventoryTable({
                             className="line-clamp-2 font-medium leading-snug text-zinc-950"
                           >
                             {row.modelName}{" "}
-                            <Badge tone={row.catalogStatus === "DRAFT" ? "warning" : "success"}>
-                              {row.catalogStatus === "DRAFT" ? "Draft" : "Active"}
-                            </Badge>
+                            {canEdit ? (
+                              <form action={setCatalogStatus} className="inline">
+                                <input type="hidden" name="productId" value={row.productId} />
+                                <input
+                                  type="hidden"
+                                  name="status"
+                                  value={row.catalogStatus === "DRAFT" ? "ACTIVE" : "DRAFT"}
+                                />
+                                <button
+                                  type="submit"
+                                  aria-label={
+                                    row.catalogStatus === "DRAFT"
+                                      ? `Mark ${row.modelName} active`
+                                      : `Mark ${row.modelName} draft`
+                                  }
+                                >
+                                  <Badge tone={row.catalogStatus === "DRAFT" ? "warning" : "success"}>
+                                    {row.catalogStatus === "DRAFT" ? "Draft" : "Active"}
+                                  </Badge>
+                                </button>
+                              </form>
+                            ) : (
+                              <Badge tone={row.catalogStatus === "DRAFT" ? "warning" : "success"}>
+                                {row.catalogStatus === "DRAFT" ? "Draft" : "Active"}
+                              </Badge>
+                            )}
                           </div>
                           <div className="truncate text-[11px] text-zinc-500">
                             {row.brand} • {row.category}
@@ -312,15 +358,15 @@ export function InventoryTable({
                         <span className="text-zinc-400"> • {row.color}</span>
                       ) : null}
                     </TD>
-                    {hideCosts ? null : (
+                    {!showCosts ? null : (
                       <TD align="right" className="whitespace-nowrap">
-                        {formatLkr(row.unitCost)}
+                        {formatLkr(row.unitCost ?? 0)}
                       </TD>
                     )}
                     <TD align="right" className="whitespace-nowrap">
                       {row.targetPrice ? formatLkr(row.targetPrice) : "—"}
                     </TD>
-                    {hideCosts ? null : (
+                    {!showCosts ? null : (
                       <TD
                         align="right"
                         className={cn(
@@ -336,7 +382,7 @@ export function InventoryTable({
                       </TD>
                     )}
                     <TD align="right" className="text-zinc-600">
-                      {row.soldQty}
+                      {row.soldQty ?? 0}
                     </TD>
                     <TD align="right" className="tabular-nums">
                       {row.onHand}
@@ -357,7 +403,7 @@ export function InventoryTable({
                       )}
                     </TD>
                     <TD align="right">
-                      {row.active ? (
+                      {!canEdit ? null : row.active ? (
                         <div className="flex justify-end gap-1">
                           <Link
                             prefetch={false}
@@ -374,9 +420,9 @@ export function InventoryTable({
                             description={
                               row.hasHistory
                                 ? "This SKU has stock or sales history and will be archived, not deleted."
-                                : "This SKU has no history and will be deleted permanently."
+                                : "This SKU will be archived if it has history."
                             }
-                            confirmLabel={row.hasHistory ? "Archive SKU" : "Delete SKU"}
+                            confirmLabel={row.hasHistory ? "Archive SKU" : "Remove SKU"}
                             successMessage={row.hasHistory ? "SKU archived" : "SKU removed"}
                             trigger={
                               <button

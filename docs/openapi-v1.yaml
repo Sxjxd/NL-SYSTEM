@@ -2,37 +2,295 @@ openapi: 3.0.3
 info:
   title: Nitro Labs API
   version: "1"
-  description: Read catalog for a future storefront. Amounts are integer LKR.
+  description: |
+    Read-only shop API. Amounts are integer LKR.
+    Catalog and stock responses never include cost, margin, suppliers, or customers.
+    Summary and attention require reports:read and do include profit.
 servers:
   - url: /api/v1
+security:
+  - bearerAuth: []
 paths:
   /health:
     get:
+      security: []
       summary: Liveness
       responses:
         "200":
           description: The API is up
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  version: { type: string }
   /products:
     get:
-      summary: Active products and sellable quantity
-      security:
-        - bearerAuth: []
+      summary: Active products
       parameters:
-        - in: query
-          name: limit
-          schema: { type: integer, default: 50, maximum: 100 }
-        - in: query
-          name: offset
-          schema: { type: integer, default: 0 }
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/offset"
       responses:
         "200":
-          description: A page of active products. Costs are never included.
+          description: A page of active products. No cost.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductPage"
         "401":
-          description: Missing API key
+          $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Key cannot read the catalog
+          $ref: "#/components/responses/Forbidden"
+  /products/{id}:
+    get:
+      summary: One active product
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: The product. Draft and archived are not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /stock:
+    get:
+      summary: Stock for one SKU
+      parameters:
+        - in: query
+          name: sku
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Counts only. No cost.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sku, onHand, reserved, available]
+                properties:
+                  sku: { type: string }
+                  onHand: { type: integer }
+                  reserved: { type: integer }
+                  available: { type: integer }
+        "400":
+          $ref: "#/components/responses/Invalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /collections:
+    get:
+      summary: Published collections
+      parameters:
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/offset"
+      responses:
+        "200":
+          description: Published collections and their active products.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        products:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id: { type: string }
+                              name: { type: string }
+                  page:
+                    $ref: "#/components/schemas/Page"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /discounts:
+    get:
+      summary: Discounts open right now
+      parameters:
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/offset"
+      responses:
+        "200":
+          description: Active discounts. Amount is a percent or integer LKR.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        code: { type: string, nullable: true }
+                        kind: { type: string, enum: [PERCENT, FIXED_LKR] }
+                        amount: { type: integer }
+                        collectionId: { type: string, nullable: true }
+                  page:
+                    $ref: "#/components/schemas/Page"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /summary:
+    get:
+      summary: Colombo today, including profit
+      responses:
+        "200":
+          description: Integer LKR except orders.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revenue, collected, orders, grossProfit, netProfit, outstanding]
+                properties:
+                  revenue: { type: integer }
+                  collected: { type: integer }
+                  orders: { type: integer }
+                  grossProfit: { type: integer }
+                  netProfit: { type: integer }
+                  outstanding: { type: integer }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /attention:
+    get:
+      summary: What needs the owner today
+      responses:
+        "200":
+          description: Low stock, unpaid invoices, draft count, and supplier balance.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  lowStock:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        sku: { type: string }
+                        name: { type: string }
+                        onHand: { type: integer }
+                        incoming: { type: integer }
+                  unpaid:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        invoiceNo: { type: string }
+                        customerName: { type: string }
+                        balance: { type: integer }
+                  draftCount: { type: integer }
+                  owedToSuppliers: { type: integer }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
+  parameters:
+    limit:
+      in: query
+      name: limit
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+    offset:
+      in: query
+      name: offset
+      schema: { type: integer, minimum: 0, default: 0 }
+  schemas:
+    Page:
+      type: object
+      properties:
+        limit: { type: integer }
+        offset: { type: integer }
+        next: { type: integer, nullable: true }
+    Product:
+      type: object
+      properties:
+        id: { type: string }
+        brand: { type: string }
+        name: { type: string }
+        category: { type: string }
+        status: { type: string }
+        variants:
+          type: array
+          items:
+            type: object
+            properties:
+              sku: { type: string }
+              size: { type: string }
+              color: { type: string, nullable: true }
+              price: { type: integer, nullable: true }
+              available: { type: integer }
+    ProductPage:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Product"
+        page:
+          $ref: "#/components/schemas/Page"
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+  responses:
+    Unauthorized:
+      description: Send a valid API key as a bearer token.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: This key cannot do that.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Invalid:
+      description: Check the query and try again.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Missing product or SKU.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"

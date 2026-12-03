@@ -2,27 +2,37 @@
 --
 --   psql "$DIRECT_URL" -f scripts/verify-roles-audit.sql
 
-SELECT 'missing product status'
-WHERE NOT EXISTS (
+SELECT 'missing product status' WHERE NOT EXISTS (
   SELECT 1 FROM information_schema.columns
-  WHERE table_name = 'Product' AND column_name = 'status'
+  WHERE table_schema = 'public' AND table_name = 'Product' AND column_name = 'status'
 );
 
-SELECT p."id"
-FROM "Product" p
-WHERE p."status" IS NULL;
+SELECT id FROM "Product" WHERE "status" IS NULL;
 
-SELECT a."id"
-FROM "AuditLog" a
-WHERE a."businessId" IS NULL OR a."actorName" IS NULL OR a."action" IS NULL;
+SELECT id FROM "Product" WHERE "active" = false AND "status" = 'ACTIVE';
 
-SELECT k."id"
-FROM "ApiKey" k
-WHERE k."keyHash" IS NULL OR length(k."keyHash") < 32 OR k."businessId" IS NULL;
+SELECT id FROM "AppUser" WHERE "sessionVersion" IS NULL OR "active" IS NULL;
 
-SELECT 'audit rls off'
-WHERE NOT EXISTS (
+SELECT id FROM "Membership" WHERE "active" IS NULL;
+
+SELECT id FROM "AuditLog"
+WHERE "businessId" IS NULL OR "actorName" IS NULL OR "action" IS NULL OR "summary" IS NULL;
+
+SELECT id FROM "ApiKey"
+WHERE "keyHash" IS NULL OR length("keyHash") < 64 OR "businessId" IS NULL;
+
+SELECT 'audit rls off' WHERE NOT EXISTS (
   SELECT 1 FROM pg_class c
   JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public' AND c.relname = 'AuditLog' AND c.relrowsecurity
+);
+
+SELECT 'audit trigger missing' WHERE NOT EXISTS (
+  SELECT 1 FROM pg_trigger
+  WHERE tgname = 'audit_log_no_update' AND tgenabled = 'O'
+);
+
+SELECT 'discount check missing' WHERE NOT EXISTS (
+  SELECT 1 FROM pg_constraint
+  WHERE conname = 'CatalogDiscount_amount_check'
 );

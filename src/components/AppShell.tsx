@@ -31,7 +31,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { NavigationProgress } from "@/components/NavigationProgress";
 import { GlobalSearch } from "@/components/GlobalSearch";
-import { canVisit } from "@/lib/permissions";
+import { canVisit, homeForRole, roleAllows } from "@/lib/permissions";
+import { Store, KeyRound } from "lucide-react";
 import type { DatabaseMode } from "@/lib/runtime";
 
 const navItems = [
@@ -47,7 +48,9 @@ const navItems = [
   { href: "/import", label: "Import", icon: Upload },
   { href: "/backup", label: "Backup", icon: Database },
   { href: "/activity", label: "Activity", icon: ScrollText },
+  { href: "/storefront", label: "Storefront", icon: Store },
   { href: "/settings/team", label: "Team", icon: UserRound },
+  { href: "/settings/api-keys", label: "API keys", icon: KeyRound },
 ] as const;
 
 const quickActions = [
@@ -66,6 +69,9 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const visibleNav = navItems.filter((item) => canVisit(role, item.href));
+  const visibleQuick = quickActions.filter((action) =>
+    action.href === "/sales" ? roleAllows(role, "sales") : roleAllows(role, "purchases"),
+  );
   const active = visibleNav.find(
     (item) => pathname === item.href || pathname?.startsWith(`${item.href}/`),
   );
@@ -76,7 +82,7 @@ export function AppShell({
       <div className="flex min-h-screen w-full">
         <aside className="hidden w-56 shrink-0 border-r border-zinc-200/80 bg-white/90 px-3 py-4 shadow-[1px_0_0_rgba(24,24,27,0.02)] backdrop-blur md:flex md:flex-col">
           <Link prefetch={false}
-            href="/dashboard"
+            href={homeForRole(role)}
             className="mb-5 flex items-center gap-2.5 rounded-xl px-1 py-1"
           >
             <Image
@@ -136,7 +142,7 @@ export function AppShell({
               Quick actions
             </div>
             <div className="space-y-1">
-              {quickActions.map((action) => {
+              {visibleQuick.map((action) => {
                 const Icon = action.icon;
                 return (
                   <Link prefetch={false}
@@ -208,7 +214,7 @@ export function AppShell({
                     className="h-5 w-5 shrink-0 object-contain md:hidden"
                     aria-hidden
                   />
-                  <Link prefetch={false} href="/dashboard" className="font-medium text-zinc-800 hover:text-zinc-950">
+                  <Link prefetch={false} href={homeForRole(role)} className="font-medium text-zinc-800 hover:text-zinc-950">
                     Nitro Labs
                   </Link>
                   {active ? (
@@ -227,7 +233,7 @@ export function AppShell({
                   <GlobalSearch variant="icon" />
                 </div>
                 <div className="hidden items-center gap-2 sm:flex">
-                {quickActions.map((action) => {
+                {visibleQuick.map((action) => {
                   const Icon = action.icon;
                   return (
                     <Button

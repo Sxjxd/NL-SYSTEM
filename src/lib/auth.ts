@@ -4,7 +4,7 @@ import { verifyPassword } from "@/lib/password";
 import {
   SESSION_MAX_AGE_SEC,
   createSessionToken,
-  readSessionUsername,
+  readSession,
   safeEqual,
 } from "@/lib/session-token";
 
@@ -46,7 +46,17 @@ export function checkCredentials(username: string, password: string): boolean {
 
 export async function createSession(username: string): Promise<void> {
   const cookieStore = await cookies();
-  cookieStore.set(SESSION_COOKIE, await createSessionToken(username), {
+  let version = 0;
+  try {
+    const user = await prismaBase.appUser.findUnique({
+      where: { username },
+      select: { sessionVersion: true },
+    });
+    version = user?.sessionVersion ?? 0;
+  } catch {
+    version = 0;
+  }
+  cookieStore.set(SESSION_COOKIE, await createSessionToken(username, Date.now(), version), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
@@ -63,6 +73,6 @@ export async function destroySession(): Promise<void> {
 export async function getSessionFromCookie(
   cookieValue: string | undefined,
 ): Promise<string | null> {
-  if (!cookieValue) return null;
-  return readSessionUsername(cookieValue);
+  const session = await readSession(cookieValue);
+  return session?.username ?? null;
 }
