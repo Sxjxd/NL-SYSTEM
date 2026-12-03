@@ -1,6 +1,7 @@
 "use server";
 
 import Papa from "papaparse";
+import { requireCapability } from "@/lib/access";
 import { prisma, resolveBusinessId } from "@/lib/prisma";
 import { postMovement } from "@/lib/stock-post";
 import { canonicalPaymentMethod, paymentMethodValues } from "@/lib/payment-methods";
@@ -61,6 +62,7 @@ export async function importInventory(
   _prevState: ImportActionState,
   formData: FormData,
 ): Promise<ImportActionState> {
+  await requireCapability("backup");
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) {
     return { error: "Please select a CSV file." };
@@ -175,6 +177,7 @@ export async function importExpenses(
   _prevState: ImportActionState,
   formData: FormData,
 ): Promise<ImportActionState> {
+  await requireCapability("backup");
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) {
     return { error: "Please select a CSV file." };

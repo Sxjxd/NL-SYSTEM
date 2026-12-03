@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { checkCredentials, createSession } from "@/lib/auth";
+import { authenticate, createSession } from "@/lib/auth";
 import {
   checkLoginRateLimit,
   clearLoginFailures,
@@ -35,7 +35,8 @@ export async function POST(request: NextRequest) {
     return response;
   }
 
-  if (!checkCredentials(username, password)) {
+  const sessionUser = await authenticate(username, password);
+  if (!sessionUser) {
     for (const key of keys) recordLoginFailure(key);
     const url = request.nextUrl.clone();
     url.pathname = "/login";
@@ -44,7 +45,7 @@ export async function POST(request: NextRequest) {
   }
 
   for (const key of keys) clearLoginFailures(key);
-  await createSession(username);
+  await createSession(sessionUser);
 
   const destination = new URL(redirectTo, request.url);
   const url = request.nextUrl.clone();

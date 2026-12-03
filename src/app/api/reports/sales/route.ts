@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { AccessError, requireCapability } from "@/lib/access";
 import { salesReportCsv } from "@/lib/sales-report";
 import { loadSalesReport } from "@/lib/sales-report-data";
 import { csvFilename } from "@/lib/csv";
@@ -13,6 +14,7 @@ export async function GET(request: Request) {
     end: url.searchParams.get("end") ?? undefined,
   });
   try {
+    await requireCapability("profit");
     const report = await loadSalesReport(period);
     return new NextResponse(salesReportCsv(report.current), {
       headers: {
@@ -22,6 +24,9 @@ export async function GET(request: Request) {
       },
     });
   } catch (error) {
+    if (error instanceof AccessError) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
+    }
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Could not export the report." },
       { status: 500 },

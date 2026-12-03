@@ -19,6 +19,8 @@ export type InventoryRow = {
   targetPrice: number | null;
   imageUrl: string | null;
   reorderPoint: number;
+  productId: string;
+  catalogStatus: "ACTIVE" | "DRAFT";
   soldQty: number;
   currentStock: number;
   onHand: number;
@@ -69,7 +71,7 @@ export function computeInventoryRow(variant: {
   targetPrice: number | null;
   imageUrl?: string | null;
   reorderPoint?: number | null;
-  product: { brand: string; category: string; modelName: string };
+  product: { brand: string; category: string; modelName: string; id?: string; status?: "ACTIVE" | "DRAFT" };
   stockIns: VariantStockSource["stockIns"];
   adjustments: VariantStockSource["adjustments"];
   invoiceItems: VariantStockSource["invoiceItems"];
@@ -105,6 +107,8 @@ export function computeInventoryRow(variant: {
     targetPrice: variant.targetPrice,
     imageUrl: variant.imageUrl ?? null,
     reorderPoint,
+    productId: variant.product.id ?? "",
+    catalogStatus: variant.product.status ?? "ACTIVE",
     soldQty: Math.max(0, soldQty),
     currentStock: currentStockQty,
     onHand: position.onHand,

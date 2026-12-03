@@ -1,5 +1,7 @@
 "use server";
 
+import { requireCapability } from "@/lib/access";
+import { recordAudit } from "@/lib/audit-log";
 import { prisma } from "@/lib/prisma";
 import { toActionError } from "@/lib/errors";
 import { revalidatePath } from "next/cache";
@@ -18,6 +20,7 @@ export async function setFulfillmentStatus(
   _prev: FulfillmentActionState,
   formData: FormData,
 ): Promise<FulfillmentActionState> {
+  await requireCapability("sales");
   const parsed = z
     .object({
       invoiceNo: z.string().min(1),
@@ -56,5 +59,6 @@ export async function setFulfillmentStatus(
   revalidatePath("/sales/pre-orders");
   revalidatePath("/sales");
   revalidatePath(`/sales/${encodeURIComponent(invoiceNo)}`);
+  await recordAudit({ action: "setFulfillmentStatus", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }

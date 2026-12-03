@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
+import { AccessError, requireCapability } from "@/lib/access";
 import { isSqliteDatabase, readDatabaseBytes, resolveDatabasePath } from "@/lib/backup";
 
 export async function GET() {
   try {
+    await requireCapability("backup");
     if (!isSqliteDatabase()) {
       return NextResponse.json(
         {
@@ -25,6 +27,9 @@ export async function GET() {
       },
     });
   } catch (error) {
+    if (error instanceof AccessError) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
+    }
     return NextResponse.json(
       {
         error:

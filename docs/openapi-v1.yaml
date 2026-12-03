@@ -1,0 +1,38 @@
+openapi: 3.0.3
+info:
+  title: Nitro Labs API
+  version: "1"
+  description: Read catalog for a future storefront. Amounts are integer LKR.
+servers:
+  - url: /api/v1
+paths:
+  /health:
+    get:
+      summary: Liveness
+      responses:
+        "200":
+          description: The API is up
+  /products:
+    get:
+      summary: Active products and sellable quantity
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, default: 50, maximum: 100 }
+        - in: query
+          name: offset
+          schema: { type: integer, default: 0 }
+      responses:
+        "200":
+          description: A page of active products. Costs are never included.
+        "401":
+          description: Missing API key
+        "403":
+          description: Key cannot read the catalog
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer

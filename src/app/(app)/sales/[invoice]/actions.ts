@@ -1,5 +1,7 @@
 "use server";
 
+import { requireCapability } from "@/lib/access";
+import { recordAudit } from "@/lib/audit-log";
 import { prisma, resolveBusinessId } from "@/lib/prisma";
 import { effectiveUnitCost } from "@/lib/costing";
 import { toActionError } from "@/lib/errors";
@@ -118,6 +120,7 @@ export async function addPayment(
   _prevState: PaymentActionState,
   formData: FormData,
 ): Promise<PaymentActionState> {
+  await requireCapability("sales");
   const parsed = addPaymentSchema.safeParse({
     invoiceNo: formData.get("invoiceNo"),
     date: formData.get("date"),
@@ -175,6 +178,7 @@ export async function addPayment(
   }
 
   revalidateInvoicePaths(invoiceParam);
+  await recordAudit({ action: "addPayment", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 
@@ -187,6 +191,7 @@ export async function setInvoiceStatus(
   _prevState: ReturnActionState,
   formData: FormData,
 ): Promise<ReturnActionState> {
+  await requireCapability("sales");
   const parsed = statusSchema.safeParse({
     invoiceNo: formData.get("invoiceNo"),
     status: formData.get("status"),
@@ -330,6 +335,7 @@ export async function setInvoiceStatus(
   }
 
   revalidateInvoicePaths(invoiceParam);
+  await recordAudit({ action: "setInvoiceStatus", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 
@@ -337,6 +343,7 @@ export async function voidInvoice(
   _prevState: ReturnActionState,
   formData: FormData,
 ): Promise<ReturnActionState> {
+  await requireCapability("sales");
   const parsed = statusSchema.pick({ invoiceNo: true }).safeParse({
     invoiceNo: formData.get("invoiceNo"),
   });
@@ -404,6 +411,7 @@ export async function voidInvoice(
   }
 
   revalidateInvoicePaths(invoiceParam);
+  await recordAudit({ action: "voidInvoice", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 
@@ -411,6 +419,7 @@ export async function updateInvoice(
   _prevState: InvoiceActionState,
   formData: FormData,
 ): Promise<InvoiceActionState> {
+  await requireCapability("sales");
   const rawItems = formData.get("items");
   let items: unknown = [];
   if (typeof rawItems === "string") {
@@ -618,6 +627,7 @@ export async function updateInvoice(
   }
 
   revalidateInvoicePaths(invoiceParam);
+  await recordAudit({ action: "updateInvoice", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 
@@ -625,6 +635,7 @@ export async function updatePayment(
   _prevState: PaymentActionState,
   formData: FormData,
 ): Promise<PaymentActionState> {
+  await requireCapability("sales");
   const parsed = updatePaymentSchema.safeParse({
     invoiceNo: formData.get("invoiceNo"),
     paymentId: formData.get("paymentId"),
@@ -688,6 +699,7 @@ export async function updatePayment(
   }
 
   revalidateInvoicePaths(invoiceParam);
+  await recordAudit({ action: "updatePayment", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 
@@ -695,6 +707,7 @@ export async function deletePayment(
   _prevState: PaymentActionState,
   formData: FormData,
 ): Promise<PaymentActionState> {
+  await requireCapability("sales");
   const parsed = paymentIdSchema.safeParse({
     invoiceNo: formData.get("invoiceNo"),
     paymentId: formData.get("paymentId"),
@@ -734,6 +747,7 @@ export async function deletePayment(
     };
   }
 
+  await recordAudit({ action: "deletePayment", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 
@@ -764,6 +778,7 @@ export async function processReturn(
   _prevState: ReturnActionState,
   formData: FormData,
 ): Promise<ReturnActionState> {
+  await requireCapability("sales");
   const rawReturns = formData.get("returns");
   const rawExchanges = formData.get("exchanges");
   let returns: unknown = [];
@@ -1041,6 +1056,7 @@ export async function processReturn(
   }
 
   revalidateInvoicePaths(invoiceParam);
+  await recordAudit({ action: "processReturn", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 

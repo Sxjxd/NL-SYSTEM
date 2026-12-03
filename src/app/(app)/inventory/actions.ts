@@ -1,5 +1,9 @@
 "use server";
 
+import { requireCapability } from "@/lib/access";
+import { currentActor } from "@/lib/actor";
+import { recordAudit } from "@/lib/audit-log";
+import { roleAllows } from "@/lib/permissions";
 import { prisma, resolveBusinessId } from "@/lib/prisma";
 import { toActionError } from "@/lib/errors";
 import { lockStockParticipants } from "@/lib/locks";
@@ -106,6 +110,7 @@ export async function createSku(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireCapability("products");
   const parsed = createSkuSchema.safeParse({
     sku: formData.get("sku"),
     brand: formData.get("brand"),
@@ -217,6 +222,7 @@ export async function createSku(
   revalidatePath("/inventory");
   revalidatePath("/inventory/receive");
   revalidatePath("/insights");
+  await recordAudit({ action: "createSku", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 
@@ -265,6 +271,7 @@ export async function receivePurchase(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireCapability("purchases");
   const rawLines = formData.get("lines");
   let lines: unknown = [];
   if (typeof rawLines === "string") {
@@ -441,6 +448,7 @@ export async function receivePurchase(
   revalidatePath("/sales");
   revalidatePath("/insights");
   revalidatePath("/dashboard");
+  await recordAudit({ action: "receivePurchase", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 
@@ -453,6 +461,7 @@ export async function createSupplier(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireCapability("purchases");
   const parsed = supplierSchema.safeParse({
     name: formData.get("name"),
     notes: formData.get("notes"),
@@ -476,6 +485,7 @@ export async function createSupplier(
 
   revalidatePath("/inventory/suppliers");
   revalidatePath("/inventory/receive");
+  await recordAudit({ action: "createSupplier", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 
@@ -489,6 +499,7 @@ export async function updateSupplier(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireCapability("purchases");
   const parsed = updateSupplierSchema.safeParse({
     id: formData.get("id"),
     name: formData.get("name"),
@@ -517,6 +528,7 @@ export async function updateSupplier(
 
   revalidatePath("/inventory/suppliers");
   revalidatePath("/inventory/receive");
+  await recordAudit({ action: "updateSupplier", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 
@@ -528,6 +540,7 @@ export async function removeSupplier(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireCapability("purchases");
   const parsed = supplierIdSchema.safeParse({ id: formData.get("id") });
   if (!parsed.success) {
     return { error: "Invalid supplier." };
@@ -559,6 +572,7 @@ export async function removeSupplier(
 
   revalidatePath("/inventory/suppliers");
   revalidatePath("/inventory/receive");
+  await recordAudit({ action: "removeSupplier", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 
@@ -574,6 +588,7 @@ export async function setStockCount(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireCapability("stockWrite");
   const parsed = stockCountSchema.safeParse({
     sku: formData.get("sku"),
     date: formData.get("date"),
@@ -638,6 +653,7 @@ export async function setStockCount(
   revalidatePath("/inventory");
   revalidatePath("/inventory/adjust");
   revalidatePath("/sales");
+  await recordAudit({ action: "setStockCount", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 
@@ -649,6 +665,7 @@ export async function removeSku(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireCapability("products");
   const parsed = removeSkuSchema.safeParse({ sku: formData.get("sku") });
   if (!parsed.success) {
     return { error: "Invalid SKU." };
@@ -698,6 +715,7 @@ export async function removeSku(
   revalidatePath("/inventory/receive");
   revalidatePath("/sales");
   revalidatePath("/insights");
+  await recordAudit({ action: "removeSku", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 
@@ -705,6 +723,7 @@ export async function restoreSupplier(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireCapability("purchases");
   const parsed = supplierIdSchema.safeParse({ id: formData.get("id") });
   if (!parsed.success) {
     return { error: "Invalid supplier." };
@@ -733,6 +752,7 @@ export async function restoreSupplier(
 
   revalidatePath("/inventory/suppliers");
   revalidatePath("/inventory/receive");
+  await recordAudit({ action: "restoreSupplier", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 
@@ -740,6 +760,7 @@ export async function restoreSku(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireCapability("products");
   const parsed = removeSkuSchema.safeParse({ sku: formData.get("sku") });
   if (!parsed.success) {
     return { error: "Invalid SKU." };
@@ -771,6 +792,7 @@ export async function restoreSku(
   revalidatePath("/sales");
   revalidatePath("/insights");
   revalidatePath(`/inventory/${encodeURIComponent(parsed.data.sku.trim())}/edit`);
+  await recordAudit({ action: "restoreSku", entityType: "Change", after: { ok: true } });
   return { ok: true };
 }
 
@@ -793,6 +815,7 @@ export async function updateSku(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireCapability("products");
   const parsed = updateSkuSchema.safeParse({
     sku: formData.get("sku"),
     brand: formData.get("brand"),
@@ -812,6 +835,12 @@ export async function updateSku(
   }
 
   const v = parsed.data;
+  const actor = await currentActor();
+  if (!roleAllows(actor.role, "profit")) {
+    v.latestUnitCost = Number.NaN;
+    v.latestExtraCost = Number.NaN;
+    v.latestStockInId = undefined;
+  }
   const photo = photoFromFormData(formData);
   const variant = await prisma.variant.findFirst({
     where: { sku: v.sku, active: true },
@@ -929,6 +958,7 @@ export async function updateStockIn(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireCapability("purchases");
   const parsed = updateStockInSchema.safeParse({
     id: formData.get("id"),
     sku: formData.get("sku"),
@@ -994,5 +1024,25 @@ export async function updateStockIn(
   revalidatePath("/inventory");
   revalidatePath(`/inventory/${encodeURIComponent(v.sku)}/edit`);
   revalidatePath("/inventory/stock-ins");
+  await recordAudit({ action: "updateStockIn", entityType: "Change", after: { ok: true } });
   return { ok: true };
+}
+
+export async function setCatalogStatus(formData: FormData): Promise<void> {
+  await requireCapability("products");
+  const status = formData.get("status") === "DRAFT" ? "DRAFT" : "ACTIVE";
+  const ids = formData.getAll("productId").map(String).filter(Boolean);
+  if (ids.length === 0) return;
+  const before = await prisma.product.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, modelName: true, status: true },
+  });
+  await prisma.product.updateMany({ where: { id: { in: ids } }, data: { status } });
+  await recordAudit({
+    action: "product.status",
+    entityType: "Product",
+    before: { products: before },
+    after: { status, ids },
+  });
+  revalidatePath("/inventory");
 }

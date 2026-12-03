@@ -1,5 +1,7 @@
 "use server";
 
+import { requireCapability } from "@/lib/access";
+import { recordAudit } from "@/lib/audit-log";
 import { prisma, resolveBusinessId } from "@/lib/prisma";
 import { toActionError } from "@/lib/errors";
 import { lockInvoiceSequence } from "@/lib/locks";
@@ -44,6 +46,7 @@ export async function createPurchaseOrder(
   _prev: PoActionState,
   formData: FormData,
 ): Promise<PoActionState> {
+  await requireCapability("purchases");
   const place = formData.get("intent") === "order";
   let lines: unknown = [];
   const raw = formData.get("lines");
@@ -126,6 +129,7 @@ export async function setPurchaseOrderStatus(
   _prev: PoActionState,
   formData: FormData,
 ): Promise<PoActionState> {
+  await requireCapability("purchases");
   const parsed = z
     .object({
       poNumber: z.string().min(1),
@@ -167,6 +171,7 @@ export async function setPurchaseOrderStatus(
       });
     });
     revalidatePo(parsed.data.poNumber);
+    await recordAudit({ action: "setPurchaseOrderStatus", entityType: "Change", after: { ok: true } });
     return { ok: true };
   } catch (error) {
     return { error: toActionError(error, "Could not update this order.") };
@@ -177,6 +182,7 @@ export async function receivePurchaseOrder(
   _prev: PoActionState,
   formData: FormData,
 ): Promise<PoActionState> {
+  await requireCapability("purchases");
   let lines: unknown = [];
   const raw = formData.get("lines");
   if (typeof raw === "string") {
@@ -266,6 +272,7 @@ export async function receivePurchaseOrder(
       });
     });
     revalidatePo(parsed.data.poNumber);
+    await recordAudit({ action: "receivePurchaseOrder", entityType: "Change", after: { ok: true } });
     return { ok: true };
   } catch (error) {
     return { error: toActionError(error, "Could not receive these goods.") };
@@ -276,6 +283,7 @@ export async function addSupplierPayment(
   _prev: PoActionState,
   formData: FormData,
 ): Promise<PoActionState> {
+  await requireCapability("purchases");
   const parsed = z
     .object({
       poNumber: z.string().min(1),
@@ -320,6 +328,7 @@ export async function addSupplierPayment(
       });
     });
     revalidatePo(parsed.data.poNumber);
+    await recordAudit({ action: "addSupplierPayment", entityType: "Change", after: { ok: true } });
     return { ok: true };
   } catch (error) {
     return { error: toActionError(error, "Could not record the payment.") };
@@ -330,6 +339,7 @@ export async function voidSupplierPayment(
   _prev: PoActionState,
   formData: FormData,
 ): Promise<PoActionState> {
+  await requireCapability("purchases");
   const parsed = z
     .object({ poNumber: z.string().min(1), paymentId: z.string().min(1) })
     .safeParse({ poNumber: formData.get("poNumber"), paymentId: formData.get("paymentId") });
@@ -345,6 +355,7 @@ export async function voidSupplierPayment(
       data: { voidedAt: new Date() },
     });
     revalidatePo(parsed.data.poNumber);
+    await recordAudit({ action: "voidSupplierPayment", entityType: "Change", after: { ok: true } });
     return { ok: true };
   } catch (error) {
     return { error: toActionError(error, "Could not remove the payment.") };

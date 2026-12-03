@@ -27,9 +27,11 @@ type SortKey =
 export function InventoryTable({
   rows,
   showArchived,
+  hideCosts = false,
 }: {
   rows: InventoryRow[];
   showArchived: boolean;
+  hideCosts?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [stockFilter, setStockFilter] = useState<StockFilter>("all");
@@ -221,9 +223,9 @@ export function InventoryTable({
               <TH>SKU</TH>
               <TH>Product</TH>
               <TH>Variant</TH>
-              <TH align="right">Cost</TH>
+              {hideCosts ? null : <TH align="right">Cost</TH>}
               <TH align="right">Target</TH>
-              <TH align="right">Margin</TH>
+              {hideCosts ? null : <TH align="right">Margin</TH>}
               <TH align="right">Sold</TH>
               <TH align="right">On hand</TH>
               <TH align="right">Reserved</TH>
@@ -293,7 +295,10 @@ export function InventoryTable({
                             title={row.modelName}
                             className="line-clamp-2 font-medium leading-snug text-zinc-950"
                           >
-                            {row.modelName}
+                            {row.modelName}{" "}
+                            <Badge tone={row.catalogStatus === "DRAFT" ? "warning" : "success"}>
+                              {row.catalogStatus === "DRAFT" ? "Draft" : "Active"}
+                            </Badge>
                           </div>
                           <div className="truncate text-[11px] text-zinc-500">
                             {row.brand} • {row.category}
@@ -307,25 +312,29 @@ export function InventoryTable({
                         <span className="text-zinc-400"> • {row.color}</span>
                       ) : null}
                     </TD>
-                    <TD align="right" className="whitespace-nowrap">
-                      {formatLkr(row.unitCost)}
-                    </TD>
+                    {hideCosts ? null : (
+                      <TD align="right" className="whitespace-nowrap">
+                        {formatLkr(row.unitCost)}
+                      </TD>
+                    )}
                     <TD align="right" className="whitespace-nowrap">
                       {row.targetPrice ? formatLkr(row.targetPrice) : "—"}
                     </TD>
-                    <TD
-                      align="right"
-                      className={cn(
-                        "whitespace-nowrap",
-                        margin >= 0.4
-                          ? "text-emerald-700"
-                          : margin >= 0.25
-                            ? "text-zinc-600"
-                            : "text-rose-600",
-                      )}
-                    >
-                      {row.targetPrice ? formatPct(margin) : "—"}
-                    </TD>
+                    {hideCosts ? null : (
+                      <TD
+                        align="right"
+                        className={cn(
+                          "whitespace-nowrap",
+                          margin >= 0.4
+                            ? "text-emerald-700"
+                            : margin >= 0.25
+                              ? "text-zinc-600"
+                              : "text-rose-600",
+                        )}
+                      >
+                        {row.targetPrice ? formatPct(margin) : "—"}
+                      </TD>
+                    )}
                     <TD align="right" className="text-zinc-600">
                       {row.soldQty}
                     </TD>

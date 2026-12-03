@@ -1,5 +1,7 @@
 "use server";
 
+import { requireCapability } from "@/lib/access";
+import { recordAudit } from "@/lib/audit-log";
 import { prisma, resolveBusinessId } from "@/lib/prisma";
 import { formatInvoiceNo, invoiceYearKey } from "@/lib/format";
 import { effectiveUnitCost } from "@/lib/costing";
@@ -62,6 +64,7 @@ export async function createSale(
   _prevState: SaleActionState,
   formData: FormData,
 ): Promise<SaleActionState> {
+  await requireCapability("sales");
   const rawItems = formData.get("items");
   let items: unknown = [];
   if (typeof rawItems === "string") {
@@ -265,6 +268,7 @@ export async function createSale(
     };
   }
 
+  await recordAudit({ action: "sale.create", entityType: "Invoice", after: { created: true } });
   revalidatePath("/sales");
   revalidatePath("/dashboard");
   revalidatePath("/insights");

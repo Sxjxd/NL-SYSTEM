@@ -1,5 +1,6 @@
 "use server";
 
+import { requireCapability } from "@/lib/access";
 import { prisma, resolveBusinessId } from "@/lib/prisma";
 import { paymentMethodValues } from "@/lib/payment-methods";
 import { PaymentMethod } from "@prisma/client";
@@ -24,6 +25,7 @@ export async function createExpense(
   _prevState: ExpenseActionState,
   formData: FormData,
 ): Promise<ExpenseActionState> {
+  await requireCapability("expenses");
   const parsed = expenseSchema.safeParse({
     date: formData.get("date"),
     category: formData.get("category"),

@@ -1,4 +1,5 @@
 "use server";
+import { requireCapability } from "@/lib/access";
 
 import { createDatabaseBackup } from "@/lib/backup";
 
@@ -10,6 +11,7 @@ export type BackupActionState = {
 };
 
 export async function saveLocalBackup(): Promise<BackupActionState> {
+  await requireCapability("backup");
   try {
     const result = await createDatabaseBackup();
     return {

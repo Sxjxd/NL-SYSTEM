@@ -1,5 +1,6 @@
 "use server";
 
+import { requireCapability } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { normalizeInstagram, normalizePhone } from "@/lib/customer-identity";
 import { decodeCustomerSlug } from "@/lib/invoices";
@@ -30,6 +31,7 @@ export async function updateCustomer(
   _prevState: CustomerActionState,
   formData: FormData,
 ): Promise<CustomerActionState> {
+  await requireCapability("customers");
   const parsed = updateCustomerSchema.safeParse({
     id: formData.get("id"),
     name: formData.get("name"),

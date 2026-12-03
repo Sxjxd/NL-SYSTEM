@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { invoiceStatsFromRecord, salesLedgerInclude } from "@/lib/invoice-queries";
 import { formatLkr, formatPct } from "@/lib/format";
 import { percentDelta, priorPeriodBounds, type PeriodDelta } from "@/lib/dashboard";
+import { canViewProfit } from "@/lib/permissions";
+import { currentMembershipRole } from "@/lib/sales-report-data";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -103,6 +105,7 @@ export default async function DashboardPage({
   const current = summarize(invoices, expenseAgg._sum.amount ?? 0);
   const prior = summarize(priorInvoices, priorExpenseAgg._sum.amount ?? 0);
   const { revenue, cogs, grossProfit, totalExpenses, netProfit, margin } = current;
+  const showProfit = canViewProfit(await currentMembershipRole());
 
   const deltas = {
     revenue: percentDelta(current.revenue, prior.revenue),
@@ -147,23 +150,27 @@ export default async function DashboardPage({
       {/* KPI grid */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         <StatCard label="Revenue" value={formatLkr(revenue)} delta={deltas.revenue} />
-        <StatCard
-          label="COGS"
-          value={formatLkr(cogs)}
-          sub={`${formatPct(cogs / (revenue || 1))} of rev`}
-          delta={deltas.cogs}
-          invert
-        />
-        <StatCard label="Gross Profit" value={formatLkr(grossProfit)} highlight delta={deltas.grossProfit} />
-        <StatCard label="Margin" value={formatPct(margin)} delta={deltas.margin} />
-        <StatCard label="Expenses" value={formatLkr(totalExpenses)} delta={deltas.totalExpenses} invert />
-        <StatCard
-          label="Net Profit"
-          value={formatLkr(netProfit)}
-          highlight
-          negative={netProfit < 0}
-          delta={deltas.netProfit}
-        />
+        {showProfit ? (
+          <>
+            <StatCard
+              label="COGS"
+              value={formatLkr(cogs)}
+              sub={`${formatPct(cogs / (revenue || 1))} of rev`}
+              delta={deltas.cogs}
+              invert
+            />
+            <StatCard label="Gross Profit" value={formatLkr(grossProfit)} highlight delta={deltas.grossProfit} />
+            <StatCard label="Margin" value={formatPct(margin)} delta={deltas.margin} />
+            <StatCard label="Expenses" value={formatLkr(totalExpenses)} delta={deltas.totalExpenses} invert />
+            <StatCard
+              label="Net Profit"
+              value={formatLkr(netProfit)}
+              highlight
+              negative={netProfit < 0}
+              delta={deltas.netProfit}
+            />
+          </>
+        ) : null}
       </div>
       <div className="text-[11px] text-zinc-400">
         vs. previous {mode === "range" ? "period of the same length" : "month"} (
@@ -211,7 +218,7 @@ export default async function DashboardPage({
                   </span>
                   <span className="text-right text-sm tabular-nums">
                     <span className="block font-medium">{formatLkr(stats.revenue)}</span>
-                    <span className="block text-xs text-zinc-500">{formatLkr(stats.gp)}</span>
+                    {showProfit ? <span className="block text-xs text-zinc-500">{formatLkr(stats.gp)}</span> : null}
                   </span>
                 </Link>
               );
@@ -227,7 +234,7 @@ export default async function DashboardPage({
                 <TH>Customer</TH>
                 <TH>Status</TH>
                 <TH align="right">Revenue</TH>
-                <TH align="right">GP</TH>
+                {showProfit ? <TH align="right">GP</TH> : null}
               </tr>
             </THead>
             <TBody>
@@ -264,15 +271,17 @@ export default async function DashboardPage({
                       <TD align="right" className="whitespace-nowrap font-medium">
                         {formatLkr(stats.revenue)}
                       </TD>
-                      <TD
-                        align="right"
-                        className={cn(
-                          "whitespace-nowrap",
-                          stats.gp < 0 ? "text-red-600" : "text-zinc-700",
-                        )}
-                      >
-                        {formatLkr(stats.gp)}
-                      </TD>
+                      {showProfit ? (
+                        <TD
+                          align="right"
+                          className={cn(
+                            "whitespace-nowrap",
+                            stats.gp < 0 ? "text-red-600" : "text-zinc-700",
+                          )}
+                        >
+                          {formatLkr(stats.gp)}
+                        </TD>
+                      ) : null}
                     </tr>
                   );
                 })

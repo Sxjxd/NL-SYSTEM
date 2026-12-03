@@ -1,5 +1,7 @@
 "use server";
 
+import { requireCapability } from "@/lib/access";
+import { recordAudit } from "@/lib/audit-log";
 import { prisma } from "@/lib/prisma";
 import { toActionError } from "@/lib/errors";
 import { revalidatePath } from "next/cache";
@@ -16,6 +18,7 @@ export async function updateDelivery(
   _prev: DeliveryActionState,
   formData: FormData,
 ): Promise<DeliveryActionState> {
+  await requireCapability("sales");
   const parsed = z
     .object({
       invoiceNo: z.string().min(1),

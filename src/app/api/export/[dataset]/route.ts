@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { AccessError, requireCapability } from "@/lib/access";
 import { buildExportCsv, isExportDataset } from "@/lib/export-data";
 
 export async function GET(
@@ -12,6 +13,7 @@ export async function GET(
   }
 
   try {
+    await requireCapability("backup");
     const { filename, content } = await buildExportCsv(dataset);
     return new NextResponse(content, {
       headers: {
@@ -21,6 +23,9 @@ export async function GET(
       },
     });
   } catch (error) {
+    if (error instanceof AccessError) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
+    }
     return NextResponse.json(
       {
         error:

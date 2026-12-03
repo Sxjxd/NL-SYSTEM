@@ -36,6 +36,14 @@ enum MembershipRole {
   OWNER
   MANAGER
   STAFF
+  SALES_MANAGER
+  MARKETING
+  IT_EXECUTIVE
+}
+
+enum ProductStatus {
+  ACTIVE
+  DRAFT
 }
 
 enum StockMovementType {
@@ -98,19 +106,25 @@ model Business {
   returnItems   ReturnItem[]
   exchangeItems ExchangeItem[]
   counters      Counter[]
+  auditLogs     AuditLog[]
+  apiKeys       ApiKey[]
+  idempotencyKeys IdempotencyKey[]
 }
 
 /// A person who can sign in. Provisioned from the current shared login
 /// until per-person passwords exist.
 model AppUser {
-  id        String   @id @default(cuid())
-  username  String   @unique
-  name      String
-  email     String?  @unique
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id           String   @id @default(cuid())
+  username     String   @unique
+  name         String
+  email        String?  @unique
+  passwordHash String?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   memberships Membership[]
+  auditLogs   AuditLog[]
 }
 
 model Membership {
@@ -118,6 +132,7 @@ model Membership {
   businessId String
   userId     String
   role       MembershipRole @default(STAFF)
+  active     Boolean        @default(true)
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
 
@@ -136,6 +151,8 @@ model Product {
   category   String
   modelName  String
   active     Boolean  @default(true)
+  /// Storefront visibility. Draft products stay sellable inside the ERP.
+  status     ProductStatus @default(ACTIVE)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -143,6 +160,7 @@ model Product {
   variants Variant[]
 
   @@index([businessId])
+  @@index([businessId, status])
   @@index([brand])
   @@index([category])
   @@index([modelName])
@@ -564,6 +582,61 @@ model SupplierPayment {
 
 // Sequence storage for generated numbers, including yearly invoice counters.
 // Scoped per business so a second shop does not share Nitro Labs' sequence.
+/// Append-only. Rows are not updated or deleted by the app.
+model AuditLog {
+  id          String   @id @default(cuid())
+  businessId  String
+  actorUserId String?
+  actorName   String
+  action      String
+  entityType  String
+  entityId    String?
+  before      Json?
+  after       Json?
+  createdAt   DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  actor    AppUser? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt])
+  @@index([businessId, entityType])
+  @@index([actorUserId])
+}
+
+model ApiKey {
+  id         String    @id @default(cuid())
+  businessId String
+  name       String
+  prefix     String
+  keyHash    String
+  scopes     String[]
+  revokedAt  DateTime?
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+
+  @@unique([keyHash])
+  @@index([businessId])
+  @@index([prefix])
+}
+
+/// Reserved for storefront order posts. The same key returns the first response.
+model IdempotencyKey {
+  id           String   @id @default(cuid())
+  businessId   String
+  key          String
+  requestHash  String
+  responseCode Int?
+  response     Json?
+  createdAt    DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+
+  @@unique([businessId, key])
+  @@index([businessId])
+}
+
 model Counter {
   businessId String
   key String

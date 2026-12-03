@@ -16,6 +16,8 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  ScrollText,
+  UserRound,
   PackagePlus,
   Receipt,
   Upload,
@@ -29,6 +31,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { NavigationProgress } from "@/components/NavigationProgress";
 import { GlobalSearch } from "@/components/GlobalSearch";
+import { canVisit } from "@/lib/permissions";
 import type { DatabaseMode } from "@/lib/runtime";
 
 const navItems = [
@@ -43,6 +46,8 @@ const navItems = [
   { href: "/insights", label: "Insights", icon: BarChart3 },
   { href: "/import", label: "Import", icon: Upload },
   { href: "/backup", label: "Backup", icon: Database },
+  { href: "/activity", label: "Activity", icon: ScrollText },
+  { href: "/settings/team", label: "Team", icon: UserRound },
 ] as const;
 
 const quickActions = [
@@ -53,12 +58,15 @@ const quickActions = [
 export function AppShell({
   children,
   databaseMode,
+  role = "OWNER",
 }: {
   children: React.ReactNode;
   databaseMode: DatabaseMode;
+  role?: string;
 }) {
   const pathname = usePathname();
-  const active = navItems.find(
+  const visibleNav = navItems.filter((item) => canVisit(role, item.href));
+  const active = visibleNav.find(
     (item) => pathname === item.href || pathname?.startsWith(`${item.href}/`),
   );
 
@@ -89,7 +97,7 @@ export function AppShell({
           </Link>
 
           <nav className="flex flex-col gap-1">
-            {navItems.map((item) => {
+            {visibleNav.map((item) => {
               const path = pathname ?? "";
               const matches = path === item.href || path.startsWith(`${item.href}/`);
               const ownedByChild = navItems.some(
@@ -178,7 +186,7 @@ export function AppShell({
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="w-56">
-                    {navItems.map((item) => {
+                    {visibleNav.map((item) => {
                       const Icon = item.icon;
                       return (
                         <DropdownMenuItem key={item.href} asChild>

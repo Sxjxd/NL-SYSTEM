@@ -27,6 +27,9 @@ export const TENANT_MODELS = [
   "PurchaseOrder",
   "PurchaseOrderLine",
   "SupplierPayment",
+  "AuditLog",
+  "ApiKey",
+  "IdempotencyKey",
   "Counter",
 ] as const;
 
@@ -57,5 +60,8 @@ export const TENANT_DELEGATE: Record<TenantModel, string> = {
   PurchaseOrder: "purchaseOrder",
   PurchaseOrderLine: "purchaseOrderLine",
   SupplierPayment: "supplierPayment",
+  AuditLog: "auditLog",
+  ApiKey: "apiKey",
+  IdempotencyKey: "idempotencyKey",
   Counter: "counter",
 };

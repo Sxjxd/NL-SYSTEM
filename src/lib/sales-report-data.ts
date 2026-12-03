@@ -1,6 +1,5 @@
-import { cookies } from "next/headers";
 import { Prisma } from "@prisma/client";
-import { getSessionFromCookie } from "@/lib/auth";
+import { currentActor } from "@/lib/actor";
 import { canViewProfit } from "@/lib/permissions";
 import { prisma, prismaBase, resolveBusinessId } from "@/lib/prisma";
 import { purchaseOrderMoney } from "@/lib/purchase-orders";
@@ -223,20 +222,8 @@ function soldBySku(invoices: ReportInvoice[]) {
 }
 
 export async function currentMembershipRole() {
-  const businessId = await resolveBusinessId();
-  const jar = await cookies();
-  const username = await getSessionFromCookie(jar.get("nl_session")?.value);
-  if (!username) return "OWNER";
-  const user = await prismaBase.appUser.findUnique({
-    where: { username },
-    select: { id: true },
-  });
-  if (!user) return "OWNER";
-  const membership = await prismaBase.membership.findUnique({
-    where: { businessId_userId: { businessId, userId: user.id } },
-    select: { role: true },
-  });
-  return membership?.role ?? "OWNER";
+  const actor = await currentActor();
+  return actor.active ? actor.role : "STAFF";
 }
 
 export async function loadSalesReport(range: {
