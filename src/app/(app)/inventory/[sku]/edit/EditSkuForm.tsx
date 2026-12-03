@@ -7,6 +7,7 @@ import { Alert } from "@/components/ui/alert";
 import { CreatableCombobox } from "@/components/ui/creatable-combobox";
 import { ActionStateBanner } from "@/components/ui/form-patterns";
 import { Input, Label } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { formatLkr } from "@/lib/format";
 import { toast } from "sonner";
 import { updateSku } from "../../actions";
@@ -20,6 +21,7 @@ export function EditSkuForm({
   categories,
   effectiveCost,
   latestStockIn,
+  showCost = true,
 }: {
   variant: {
     sku: string;
@@ -32,6 +34,7 @@ export function EditSkuForm({
       brand: string;
       category: string;
       modelName: string;
+      status: "ACTIVE" | "DRAFT";
     };
   };
   brands: string[];
@@ -42,6 +45,7 @@ export function EditSkuForm({
     unitCost: number;
     extraCost: number | null;
   } | null;
+  showCost?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(updateSku, {});
 
@@ -54,13 +58,16 @@ export function EditSkuForm({
 
   const [brand, setBrand] = useState(variant.product.brand);
   const [category, setCategory] = useState(variant.product.category);
+  const [catalogStatus, setCatalogStatus] = useState(variant.product.status);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [removeExistingPhoto, setRemoveExistingPhoto] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (state.ok) toast.success("SKU updated");
-  }, [state.ok]);
+    if (!state.ok || !state.catalogStatus) return;
+    setCatalogStatus(state.catalogStatus);
+    toast.success("SKU updated");
+  }, [state.ok, state.catalogStatus]);
 
   useEffect(() => {
     return () => {
@@ -141,7 +148,7 @@ export function EditSkuForm({
         <Input name="color" defaultValue={variant.color ?? ""} />
       </div>
       <div>
-        <Label>Target price (LKR)</Label>
+        <Label>Sell price (LKR)</Label>
         <Input
           name="targetPrice"
           type="number"
@@ -161,6 +168,23 @@ export function EditSkuForm({
         />
         <div className="mt-1 text-[11px] text-zinc-500">
           Flag low stock at or below this quantity.
+        </div>
+      </div>
+      <div className="md:col-span-2">
+        <Label>Status</Label>
+        <Select
+          key={state.catalogStatus ?? catalogStatus}
+          name="catalogStatus"
+          defaultValue={state.catalogStatus ?? catalogStatus}
+          onChange={(event) =>
+            setCatalogStatus(event.target.value === "DRAFT" ? "DRAFT" : "ACTIVE")
+          }
+        >
+          <option value="ACTIVE">Active</option>
+          <option value="DRAFT">Draft</option>
+        </Select>
+        <div className="mt-1 text-[11px] text-zinc-500">
+          Draft stays off the storefront. The shop can still sell it. This applies to every size of this product.
         </div>
       </div>
 
@@ -226,11 +250,11 @@ export function EditSkuForm({
             </div>
           </div>
         </>
-      ) : (
+      ) : showCost ? (
         <Alert tone="warning" className="md:col-span-2">
           No stock-in recorded yet. Unit cost is set when receiving stock.
         </Alert>
-      )}
+      ) : null}
 
       <div className="md:col-span-2">
         <Button className="w-full" disabled={pending}>

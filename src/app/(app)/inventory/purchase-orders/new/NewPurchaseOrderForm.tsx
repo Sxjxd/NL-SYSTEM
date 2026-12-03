@@ -65,7 +65,7 @@ export function NewPurchaseOrderForm({
 
       <div className="space-y-2">
         {lines.map((line, index) => (
-          <div key={index} className="grid gap-2 rounded-xl border border-zinc-200 bg-white p-3 sm:grid-cols-[1fr_90px_120px_auto]">
+          <div key={index} className="grid gap-2 rounded-xl border border-zinc-200 bg-white p-3 sm:grid-cols-[minmax(15rem,1fr)_90px_120px_auto]">
             <Select
               value={line.variantId}
               onChange={(event) =>

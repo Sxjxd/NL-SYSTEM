@@ -8,7 +8,7 @@ export function Select({
 }: React.SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <select
-      className={cn(fieldClassName, "pr-8", className)}
+      className={cn(fieldClassName, "w-full min-w-[15rem] max-w-full pr-8", className)}
       {...props}
     />
   );

@@ -179,8 +179,8 @@ export function NewSaleForm({
         )}
 
         <FormSection title="Customer">
-          <div className="grid gap-3 md:grid-cols-12">
-            <div className="md:col-span-2">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
               <Label>Date</Label>
               <Input
                 name="date"
@@ -190,6 +190,7 @@ export function NewSaleForm({
               />
             </div>
             <CustomerFields
+              gridCols={6}
               customers={customers}
               customerId={customerId}
               onCustomerIdChange={setCustomerId}
@@ -350,8 +351,8 @@ export function NewSaleForm({
         </FormSection>
 
         <FormFooter>
-          <div className="grid flex-1 gap-3 md:grid-cols-12 md:items-end">
-          <div className="md:col-span-2">
+          <div className="grid flex-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 xl:items-end">
+          <div>
             <Label>Shipping (LKR)</Label>
             <Input
               name="shippingCharge"
@@ -362,7 +363,11 @@ export function NewSaleForm({
               onChange={(e) => setShippingCharge(safeInt(e.target.value, 0))}
             />
           </div>
-          <div className="md:col-span-2">
+          <div>
+            <Label>Discount code</Label>
+            <Input name="discountCode" maxLength={40} placeholder="Optional" autoComplete="off" />
+          </div>
+          <div>
             <Label>Discount (LKR)</Label>
             <Input
               name="discountAmount"
@@ -373,7 +378,7 @@ export function NewSaleForm({
               onChange={(e) => setDiscountAmount(safeInt(e.target.value, 0))}
             />
           </div>
-          <div className="md:col-span-2">
+          <div>
             <Label>Where the sale came from</Label>
             <Select name="salesChannel" defaultValue="">
               <option value="">Not recorded</option>
@@ -384,7 +389,7 @@ export function NewSaleForm({
               ))}
             </Select>
           </div>
-          <div className="md:col-span-2">
+          <div>
             <Label>Invoice payment option</Label>
             <Select name="preferredPaymentMethod" defaultValue="BANK">
               {paymentMethodOptions.map((option) => (
@@ -394,7 +399,7 @@ export function NewSaleForm({
               ))}
             </Select>
           </div>
-          <div className="md:col-span-3">
+          <div>
             <Label>Paid now (optional)</Label>
             <Input
               name="paymentAmount"
@@ -404,7 +409,7 @@ export function NewSaleForm({
               placeholder="Advance / amount paid"
             />
           </div>
-          <div className="md:col-span-3 flex flex-col gap-1.5 text-xs text-zinc-600 md:items-end md:text-right">
+          <div className="flex flex-col gap-1.5 text-xs text-zinc-600 sm:col-span-2 xl:col-span-3 sm:items-end sm:text-right">
             <div>
               Items{" "}
               <span className="font-semibold text-zinc-950">

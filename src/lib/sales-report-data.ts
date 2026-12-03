@@ -1,9 +1,9 @@
-import { cookies } from "next/headers";
 import { Prisma } from "@prisma/client";
-import { getSessionFromCookie } from "@/lib/auth";
+import { currentActor } from "@/lib/actor";
 import { canViewProfit } from "@/lib/permissions";
 import { prisma, prismaBase, resolveBusinessId } from "@/lib/prisma";
 import { purchaseOrderMoney } from "@/lib/purchase-orders";
+import { resolvePeriod } from "@/lib/periods";
 import { invoiceFinancials, sumActivePayments } from "@/lib/invoices";
 import {
   buildSalesReport,
@@ -223,20 +223,8 @@ function soldBySku(invoices: ReportInvoice[]) {
 }
 
 export async function currentMembershipRole() {
-  const businessId = await resolveBusinessId();
-  const jar = await cookies();
-  const username = await getSessionFromCookie(jar.get("nl_session")?.value);
-  if (!username) return "OWNER";
-  const user = await prismaBase.appUser.findUnique({
-    where: { username },
-    select: { id: true },
-  });
-  if (!user) return "OWNER";
-  const membership = await prismaBase.membership.findUnique({
-    where: { businessId_userId: { businessId, userId: user.id } },
-    select: { role: true },
-  });
-  return membership?.role ?? "OWNER";
+  const actor = await currentActor();
+  return actor.active ? actor.role : "STAFF";
 }
 
 export async function loadSalesReport(range: {
@@ -311,5 +299,110 @@ export async function loadSalesReport(range: {
     stockValue: position.stockValue,
     lowStock: position.lowStock,
     deadStock: position.deadStock,
+  };
+}
+
+export async function loadApiShopSnapshot(businessId: string, now = new Date()) {
+  const period = resolvePeriod({ preset: "today", now });
+  const [invoiceRows, activePayments, voidedPayments, refunds, expenses, openInvoices, purchaseOrders, stock, draftCount] =
+    await Promise.all([
+      prismaBase.invoice.findMany({
+        where: {
+          businessId,
+          issuedDate: { gte: period.start, lt: period.end },
+          status: { in: ["ISSUED", "RETURNED", "CANCELLED"] },
+        },
+        select: invoiceSelect,
+      }),
+      prismaBase.payment.groupBy({
+        by: ["method"],
+        where: { businessId, date: { gte: period.start, lt: period.end }, voidedAt: null },
+        _sum: { amount: true },
+      }),
+      prismaBase.payment.aggregate({
+        where: { businessId, date: { gte: period.start, lt: period.end }, voidedAt: { not: null } },
+        _sum: { amount: true },
+      }),
+      prismaBase.returnRecord.aggregate({
+        where: { businessId, date: { gte: period.start, lt: period.end } },
+        _sum: { refundAmount: true },
+      }),
+      prismaBase.expense.findMany({
+        where: { businessId, date: { gte: period.start, lt: period.end } },
+        select: { category: true, amount: true },
+      }),
+      prismaBase.invoice.findMany({
+        where: { businessId, status: "ISSUED" },
+        select: invoiceSelect,
+      }),
+      prismaBase.purchaseOrder.findMany({
+        where: { businessId, status: { in: ["ORDERED", "PARTLY_RECEIVED", "RECEIVED"] } },
+        select: {
+          shippingCost: true,
+          lines: { select: { qty: true, unitCost: true } },
+          payments: { select: { amount: true, voidedAt: true } },
+        },
+      }),
+      stockSnapshots(businessId),
+      prismaBase.product.count({ where: { businessId, status: "DRAFT", active: true } }),
+    ]);
+
+  const invoices = (invoiceRows as InvoiceRow[]).map(toReportInvoice);
+  const report = buildSalesReport({
+    invoices,
+    payments: [
+      ...activePayments.map((row) => ({
+        method: row.method,
+        amount: row._sum.amount ?? 0,
+        voidedAt: null,
+      })),
+      { method: "VOIDED", amount: voidedPayments._sum.amount ?? 0, voidedAt: new Date(0) },
+    ],
+    refunds: refunds._sum.refundAmount ?? 0,
+    expenses,
+    period: { start: period.start, end: period.end },
+  });
+
+  let outstanding = 0;
+  const unpaid: { invoiceNo: string; customerName: string; balance: number }[] = [];
+  for (const invoice of openInvoices as InvoiceRow[]) {
+    const financials = invoiceFinancials(toReportInvoice(invoice));
+    if (financials.balance > 0) {
+      outstanding += financials.balance;
+      unpaid.push({
+        invoiceNo: invoice.invoiceNo,
+        customerName: invoice.customer?.name ?? "",
+        balance: financials.balance,
+      });
+    }
+  }
+  unpaid.sort((a, b) => b.balance - a.balance);
+
+  const owedToSuppliers = purchaseOrders.reduce((sum, order) => {
+    const balance = purchaseOrderMoney(order).balance;
+    return sum + (balance > 0 ? balance : 0);
+  }, 0);
+  const position = classifyStock(stock, soldBySku(invoices));
+
+  return {
+    summary: {
+      revenue: report.revenue,
+      collected: report.collected,
+      orders: report.orders,
+      grossProfit: report.grossProfit,
+      netProfit: report.netProfit,
+      outstanding,
+    },
+    attention: {
+      lowStock: position.lowStock.map((row) => ({
+        sku: row.sku,
+        name: row.label,
+        onHand: row.onHand,
+        incoming: row.incoming,
+      })),
+      unpaid,
+      draftCount,
+      owedToSuppliers,
+    },
   };
 }

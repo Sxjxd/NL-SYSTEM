@@ -29,11 +29,11 @@ export function InvoiceStatusPanel({
   return (
     <div className="space-y-3">
       <ActionStateBanner error={state.error} />
-      <form action={formAction} className="grid gap-3 md:grid-cols-2">
+      <form action={formAction} className="grid gap-3 sm:grid-cols-[minmax(18rem,1fr)_auto] sm:items-end">
         <input type="hidden" name="invoiceNo" value={invoiceSlug} />
         <div>
           <Label>Set status</Label>
-          <Select name="status" defaultValue={status}>
+          <Select name="status" defaultValue={status} className="min-w-[18rem]">
             <option value="ISSUED">Issued / active</option>
             <option value="RETURNED">Returned (full invoice)</option>
             <option value="CANCELLED">Void</option>

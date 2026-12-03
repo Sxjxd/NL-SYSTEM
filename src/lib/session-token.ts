@@ -60,16 +60,27 @@ function base64UrlDecode(value: string) {
   return atob(padded);
 }
 
-export async function createSessionToken(username: string, issuedAt = Date.now()) {
+export async function createLegacySessionToken(username: string, issuedAt = Date.now()) {
   const payload = `${username}:${issuedAt}`;
   const sig = await sign(payload);
   return base64UrlEncode(`${payload}:${sig}`);
 }
 
-export async function readSessionUsername(
-  token: string,
+export async function createSessionToken(
+  username: string,
+  issuedAt = Date.now(),
+  version = 0,
+) {
+  const payload = `v2:${username}:${version}:${issuedAt}`;
+  const sig = await sign(payload);
+  return base64UrlEncode(`${payload}:${sig}`);
+}
+
+export async function readSession(
+  token: string | undefined,
   now = Date.now(),
-): Promise<string | null> {
+): Promise<{ username: string; version: number } | null> {
+  if (!token) return null;
   try {
     const decoded = base64UrlDecode(token);
     const lastColon = decoded.lastIndexOf(":");
@@ -79,13 +90,35 @@ export async function readSessionUsername(
     const expected = await sign(payload);
     if (!safeEqual(sig, expected)) return null;
 
+    if (payload.startsWith("v2:")) {
+      const rest = payload.slice(3);
+      const issuedSep = rest.lastIndexOf(":");
+      const versionSep = rest.lastIndexOf(":", issuedSep - 1);
+      if (versionSep <= 0 || issuedSep <= versionSep) return null;
+      const username = rest.slice(0, versionSep);
+      const version = Number(rest.slice(versionSep + 1, issuedSep));
+      const issuedAt = Number(rest.slice(issuedSep + 1));
+      if (!username || !Number.isInteger(version) || version < 0 || !sessionIsCurrent(issuedAt, now)) {
+        return null;
+      }
+      return { username, version };
+    }
+
     const issuedAtSep = payload.lastIndexOf(":");
     if (issuedAtSep <= 0) return null;
     const username = payload.slice(0, issuedAtSep);
     const issuedAt = Number(payload.slice(issuedAtSep + 1));
     if (!username || !sessionIsCurrent(issuedAt, now)) return null;
-    return username;
+    return { username, version: 0 };
   } catch {
     return null;
   }
+}
+
+export async function readSessionUsername(
+  token: string,
+  now = Date.now(),
+): Promise<string | null> {
+  const session = await readSession(token, now);
+  return session?.username ?? null;
 }

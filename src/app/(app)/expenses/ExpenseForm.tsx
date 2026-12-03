@@ -17,12 +17,12 @@ export function ExpenseForm() {
   }, [state.ok]);
 
   return (
-    <form action={formAction} className="grid gap-3 md:grid-cols-6">
-      <div className="md:col-span-6">
+    <form action={formAction} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="sm:col-span-2 lg:col-span-3">
         <ActionStateBanner error={state.error} />
       </div>
 
-      <div className="md:col-span-1">
+      <div>
         <Label>Date</Label>
         <Input
           name="date"
@@ -31,19 +31,19 @@ export function ExpenseForm() {
           required
         />
       </div>
-      <div className="md:col-span-1">
+      <div>
         <Label>Category</Label>
         <Input name="category" placeholder="Marketing" required />
       </div>
-      <div className="md:col-span-2">
+      <div className="sm:col-span-2 lg:col-span-1">
         <Label>Description</Label>
         <Input name="description" placeholder="Instagram – Post Boost" required />
       </div>
-      <div className="md:col-span-1">
+      <div>
         <Label>Amount (LKR)</Label>
         <Input name="amount" type="number" min={1} step={1} required />
       </div>
-      <div className="md:col-span-1">
+      <div>
         <Label>Payment</Label>
         <Select name="paymentMethod" defaultValue="BANK">
           {paymentMethodOptions.map((option) => (
@@ -53,11 +53,11 @@ export function ExpenseForm() {
           ))}
         </Select>
       </div>
-      <div className="md:col-span-5">
+      <div className="sm:col-span-2">
         <Label>Notes</Label>
         <Input name="notes" placeholder="Nov 2025 campaign" />
       </div>
-      <div className="md:col-span-1 md:self-end">
+      <div className="self-end">
         <Button className="w-full" disabled={pending}>
           {pending ? "Adding..." : "Add"}
         </Button>

@@ -1,5 +1,8 @@
 "use server";
 
+import { isDenied, requireCapabilityAction } from "@/lib/access";
+import { recordAudit } from "@/lib/audit-log";
+import { formatLkr } from "@/lib/format";
 import { prisma, resolveBusinessId } from "@/lib/prisma";
 import { toActionError } from "@/lib/errors";
 import { lockInvoiceSequence } from "@/lib/locks";
@@ -44,6 +47,8 @@ export async function createPurchaseOrder(
   _prev: PoActionState,
   formData: FormData,
 ): Promise<PoActionState> {
+  const actor = await requireCapabilityAction("purchases");
+  if (isDenied(actor)) return actor;
   const place = formData.get("intent") === "order";
   let lines: unknown = [];
   const raw = formData.get("lines");
@@ -93,7 +98,7 @@ export async function createPurchaseOrder(
       const arrival = parsed.data.expectedArrival
         ? new Date(`${parsed.data.expectedArrival}T00:00:00.000Z`)
         : null;
-      await tx.purchaseOrder.create({
+      const created = await tx.purchaseOrder.create({
         data: {
           businessId,
           poNumber: number,
@@ -112,6 +117,14 @@ export async function createPurchaseOrder(
             })),
           },
         },
+        select: { id: true },
+      });
+      await recordAudit(tx, actor, {
+        action: "purchase.create",
+        entityType: "PurchaseOrder",
+        entityId: created.id,
+        summary: `${actor.name} created purchase order ${number}.`,
+        after: { poNumber: number, status: place ? "ORDERED" : "DRAFT" },
       });
       return number;
     });
@@ -126,6 +139,8 @@ export async function setPurchaseOrderStatus(
   _prev: PoActionState,
   formData: FormData,
 ): Promise<PoActionState> {
+  const actor = await requireCapabilityAction("purchases");
+  if (isDenied(actor)) return actor;
   const parsed = z
     .object({
       poNumber: z.string().min(1),
@@ -154,6 +169,14 @@ export async function setPurchaseOrderStatus(
           where: { id: order.id },
           data: { status: "CANCELLED" },
         });
+        await recordAudit(tx, actor, {
+          action: "purchase.status",
+          entityType: "PurchaseOrder",
+          entityId: order.id,
+          summary: `${actor.name} marked ${order.poNumber} as cancelled.`,
+          before: { status: order.status },
+          after: { status: "CANCELLED" },
+        });
         return;
       }
       if (order.status !== "DRAFT") throw new Error("This order is already placed.");
@@ -164,6 +187,14 @@ export async function setPurchaseOrderStatus(
       await tx.purchaseOrder.update({
         where: { id: order.id },
         data: { status: "ORDERED", orderedAt: new Date(), expectedArrival: arrival },
+      });
+      await recordAudit(tx, actor, {
+        action: "purchase.status",
+        entityType: "PurchaseOrder",
+        entityId: order.id,
+        summary: `${actor.name} marked ${order.poNumber} as ordered.`,
+        before: { status: order.status },
+        after: { status: parsed.data.status },
       });
     });
     revalidatePo(parsed.data.poNumber);
@@ -177,6 +208,8 @@ export async function receivePurchaseOrder(
   _prev: PoActionState,
   formData: FormData,
 ): Promise<PoActionState> {
+  const actor = await requireCapabilityAction("purchases");
+  if (isDenied(actor)) return actor;
   let lines: unknown = [];
   const raw = formData.get("lines");
   if (typeof raw === "string") {
@@ -258,6 +291,17 @@ export async function receivePurchaseOrder(
           where: { id: line.id },
           data: { qtyReceived: line.qtyReceived + input.qty },
         });
+        const variant = await tx.variant.findFirst({
+          where: { id: line.variantId },
+          select: { sku: true },
+        });
+        await recordAudit(tx, actor, {
+          action: "purchase.receive",
+          entityType: "StockIn",
+          entityId: stockIn.id,
+          summary: `${actor.name} received ${input.qty} of ${variant?.sku ?? "a product"} on ${order.poNumber}.`,
+          after: { sku: variant?.sku ?? "", qty: input.qty, unitCost: line.unitCost },
+        });
         line.qtyReceived += input.qty;
       }
       await tx.purchaseOrder.update({
@@ -276,6 +320,8 @@ export async function addSupplierPayment(
   _prev: PoActionState,
   formData: FormData,
 ): Promise<PoActionState> {
+  const actor = await requireCapabilityAction("purchases");
+  if (isDenied(actor)) return actor;
   const parsed = z
     .object({
       poNumber: z.string().min(1),
@@ -308,7 +354,7 @@ export async function addSupplierPayment(
       if (parsed.data.amount > money.balance) {
         throw new Error(`That is more than the ${money.balance} LKR still owed.`);
       }
-      await tx.supplierPayment.create({
+      const payment = await tx.supplierPayment.create({
         data: {
           businessId,
           purchaseOrderId: order.id,
@@ -317,6 +363,14 @@ export async function addSupplierPayment(
           date: new Date(`${parsed.data.date}T00:00:00.000Z`),
           reference: parsed.data.reference?.trim() || null,
         },
+        select: { id: true },
+      });
+      await recordAudit(tx, actor, {
+        action: "supplierPayment.add",
+        entityType: "SupplierPayment",
+        entityId: payment.id,
+        summary: `${actor.name} recorded ${formatLkr(parsed.data.amount)} on ${order.poNumber}.`,
+        after: { amount: parsed.data.amount, method: parsed.data.method },
       });
     });
     revalidatePo(parsed.data.poNumber);
@@ -330,6 +384,8 @@ export async function voidSupplierPayment(
   _prev: PoActionState,
   formData: FormData,
 ): Promise<PoActionState> {
+  const actor = await requireCapabilityAction("purchases");
+  if (isDenied(actor)) return actor;
   const parsed = z
     .object({ poNumber: z.string().min(1), paymentId: z.string().min(1) })
     .safeParse({ poNumber: formData.get("poNumber"), paymentId: formData.get("paymentId") });
@@ -340,9 +396,18 @@ export async function voidSupplierPayment(
     });
     if (!payment) return { error: "Payment not found." };
     if (payment.voidedAt) return { error: "This payment is already removed." };
-    await prisma.supplierPayment.update({
-      where: { id: payment.id },
-      data: { voidedAt: new Date() },
+    await prisma.$transaction(async (tx) => {
+      await tx.supplierPayment.update({
+        where: { id: payment.id },
+        data: { voidedAt: new Date() },
+      });
+      await recordAudit(tx, actor, {
+        action: "supplierPayment.remove",
+        entityType: "SupplierPayment",
+        entityId: payment.id,
+        summary: `${actor.name} removed ${formatLkr(payment.amount)} from ${parsed.data.poNumber}.`,
+        after: { voided: true },
+      });
     });
     revalidatePo(parsed.data.poNumber);
     return { ok: true };

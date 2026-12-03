@@ -36,6 +36,19 @@ enum MembershipRole {
   OWNER
   MANAGER
   STAFF
+  SALES_MANAGER
+  MARKETING
+  IT_EXECUTIVE
+}
+
+enum ProductStatus {
+  ACTIVE
+  DRAFT
+}
+
+enum DiscountKind {
+  PERCENT
+  FIXED_LKR
 }
 
 enum StockMovementType {
@@ -98,19 +111,31 @@ model Business {
   returnItems   ReturnItem[]
   exchangeItems ExchangeItem[]
   counters      Counter[]
+  auditLogs     AuditLog[]
+  apiKeys       ApiKey[]
+  idempotencyKeys IdempotencyKey[]
+  collections   Collection[]
+  collectionProducts CollectionProduct[]
+  catalogDiscounts CatalogDiscount[]
+  storefrontSettings StorefrontSettings?
 }
 
 /// A person who can sign in. Provisioned from the current shared login
 /// until per-person passwords exist.
 model AppUser {
-  id        String   @id @default(cuid())
-  username  String   @unique
-  name      String
-  email     String?  @unique
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id           String   @id @default(cuid())
+  username     String   @unique
+  name         String
+  email        String?  @unique
+  passwordHash String?
+  active       Boolean  @default(true)
+  sessionVersion Int    @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   memberships Membership[]
+  auditLogs   AuditLog[]
+  apiKeys     ApiKey[]
 }
 
 model Membership {
@@ -118,6 +143,7 @@ model Membership {
   businessId String
   userId     String
   role       MembershipRole @default(STAFF)
+  active     Boolean        @default(true)
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
 
@@ -136,13 +162,17 @@ model Product {
   category   String
   modelName  String
   active     Boolean  @default(true)
+  /// Storefront visibility. Draft products stay sellable inside the ERP.
+  status     ProductStatus @default(ACTIVE)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
   business Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
   variants Variant[]
+  collectionProducts CollectionProduct[]
 
   @@index([businessId])
+  @@index([businessId, status])
   @@index([brand])
   @@index([category])
   @@index([modelName])
@@ -207,6 +237,8 @@ model Invoice {
   fulfillmentStatus FulfillmentStatus @default(DELIVERED)
   shippingCharge Int       @default(0)
   discountAmount Int       @default(0)
+  discountCode String?
+  catalogDiscountId String?
   preferredPaymentMethod PaymentMethod?
   isPreOrder Boolean       @default(false)
   salesChannel SalesChannel?
@@ -218,6 +250,7 @@ model Invoice {
   customerId String?
   business   Business      @relation(fields: [businessId], references: [id], onDelete: Restrict)
   customer   Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  catalogDiscount CatalogDiscount? @relation(fields: [catalogDiscountId], references: [id], onDelete: SetNull)
 
   items      InvoiceItem[]
   payments   Payment[]
@@ -235,6 +268,7 @@ model Invoice {
   @@index([status])
   @@index([customerId])
   @@index([fulfillmentStatus])
+  @@index([catalogDiscountId])
 }
 
 model InvoiceItem {
@@ -564,6 +598,132 @@ model SupplierPayment {
 
 // Sequence storage for generated numbers, including yearly invoice counters.
 // Scoped per business so a second shop does not share Nitro Labs' sequence.
+/// Append-only. Rows are not updated or deleted by the app.
+model AuditLog {
+  id          String   @id @default(cuid())
+  businessId  String
+  actorUserId String?
+  actorName   String
+  action      String
+  entityType  String
+  entityId    String?
+  summary     String
+  before      Json?
+  after       Json?
+  createdAt   DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  actor    AppUser? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt])
+  @@index([businessId, entityType])
+  @@index([actorUserId])
+}
+
+model ApiKey {
+  id         String    @id @default(cuid())
+  businessId String
+  name       String
+  prefix     String
+  keyHash    String
+  scopes     String[]
+  revokedAt  DateTime?
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+  createdByUserId String?
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  createdBy AppUser? @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([keyHash])
+  @@index([createdByUserId])
+  @@index([businessId])
+  @@index([prefix])
+}
+
+/// Reserved for storefront order posts. The same key returns the first response.
+model IdempotencyKey {
+  id           String   @id @default(cuid())
+  businessId   String
+  key          String
+  requestHash  String
+  responseCode Int?
+  response     Json?
+  createdAt    DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+
+  @@unique([businessId, key])
+  @@index([businessId])
+}
+
+model Collection {
+  id          String   @id @default(cuid())
+  businessId  String
+  name        String
+  slug        String
+  published   Boolean  @default(false)
+  position    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  business Business            @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  products CollectionProduct[]
+  discounts CatalogDiscount[]
+
+  @@unique([businessId, slug])
+  @@index([businessId, position])
+}
+
+model CollectionProduct {
+  id           String @id @default(cuid())
+  businessId   String
+  collectionId String
+  productId    String
+  position     Int    @default(0)
+
+  business   Business   @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([collectionId, productId])
+  @@index([businessId])
+  @@index([productId])
+}
+
+model CatalogDiscount {
+  id           String   @id @default(cuid())
+  businessId   String
+  name         String
+  code         String?
+  kind         DiscountKind
+  amount       Int
+  collectionId String?
+  startsAt     DateTime?
+  endsAt       DateTime?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  business   Business    @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  collection Collection? @relation(fields: [collectionId], references: [id], onDelete: SetNull)
+  invoices   Invoice[]
+
+  @@index([businessId, active])
+  @@index([collectionId])
+}
+
+model StorefrontSettings {
+  businessId      String   @id
+  publicName      String
+  announcement    String?
+  instagramHandle String?
+  whatsappPhone   String?
+  updatedAt       DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+}
+
 model Counter {
   businessId String
   key String

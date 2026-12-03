@@ -19,6 +19,7 @@ type LineItem = {
 
 export function InvoiceDetailTabs({
   stats,
+  showProfit = true,
   invoiceTotals,
   lineItems,
   edit,
@@ -27,8 +28,8 @@ export function InvoiceDetailTabs({
 }: {
   stats: {
     revenue: number;
-    gp: number;
-    margin: number;
+    gp: number | null;
+    margin: number | null;
     balance: number;
     paid: number;
     refunded: number;
@@ -37,11 +38,13 @@ export function InvoiceDetailTabs({
     itemsSubtotal: number;
     shippingCharge: number;
     discountAmount: number;
+    discountCode?: string | null;
   };
   lineItems: LineItem[];
   edit: React.ReactNode;
   returns: React.ReactNode;
   payments: React.ReactNode;
+  showProfit?: boolean;
 }) {
   const hasBalance = stats.balance > 0;
   const hasRefund = stats.refunded > 0;
@@ -74,9 +77,11 @@ export function InvoiceDetailTabs({
               <div className="mt-1.5 text-lg font-semibold tabular-nums text-zinc-950">
                 {formatLkr(stats.revenue)}
               </div>
-              <div className="mt-0.5 text-xs text-zinc-400">
-                GP {formatLkr(stats.gp)} · {formatPct(stats.margin)}
-              </div>
+              {showProfit && stats.gp != null && stats.margin != null ? (
+                <div className="mt-0.5 text-xs text-zinc-400">
+                  GP {formatLkr(stats.gp)} · {formatPct(stats.margin)}
+                </div>
+              ) : null}
             </CardContent>
           </Card>
 
@@ -137,25 +142,26 @@ export function InvoiceDetailTabs({
             </CardContent>
           </Card>
 
-          {/* GP */}
-          <Card>
-            <CardContent className="p-3">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                Gross profit
-              </div>
-              <div
-                className={cn(
-                  "mt-1.5 text-lg font-semibold tabular-nums",
-                  stats.gp < 0 ? "text-red-600" : "text-zinc-950",
-                )}
-              >
-                {formatLkr(stats.gp)}
-              </div>
-              <div className="mt-0.5 text-xs text-zinc-400">
-                {formatPct(stats.margin)} margin
-              </div>
-            </CardContent>
-          </Card>
+          {showProfit && stats.gp != null && stats.margin != null ? (
+            <Card>
+              <CardContent className="p-3">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                  Gross profit
+                </div>
+                <div
+                  className={cn(
+                    "mt-1.5 text-lg font-semibold tabular-nums",
+                    stats.gp < 0 ? "text-red-600" : "text-zinc-950",
+                  )}
+                >
+                  {formatLkr(stats.gp)}
+                </div>
+                <div className="mt-0.5 text-xs text-zinc-400">
+                  {formatPct(stats.margin)} margin
+                </div>
+              </CardContent>
+            </Card>
+          ) : null}
         </div>
 
         {/* Line items */}
@@ -218,7 +224,7 @@ export function InvoiceDetailTabs({
               )}
               {invoiceTotals.discountAmount > 0 && (
                 <div className="flex justify-between text-zinc-500">
-                  <span>Discount</span>
+                  <span>Discount{invoiceTotals.discountCode ? ` ${invoiceTotals.discountCode}` : ""}</span>
                   <span className="tabular-nums text-emerald-700">
                     -{formatLkr(invoiceTotals.discountAmount)}
                   </span>

@@ -26,6 +26,8 @@ export function ReportHeader({
   startDay,
   endDay,
   csvHref,
+  showCsv = true,
+  title = "Sales & profit",
   view,
   overviewHref,
   detailsHref,
@@ -34,6 +36,8 @@ export function ReportHeader({
   startDay: string;
   endDay: string;
   csvHref: string;
+  showCsv?: boolean;
+  title?: string;
   view: "overview" | "details";
   overviewHref: string;
   detailsHref: string;
@@ -44,7 +48,7 @@ export function ReportHeader({
   return (
     <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
       <div className="min-w-0">
-        <h1 className="text-xl font-semibold tracking-[-0.02em] text-zinc-950">Sales & profit</h1>
+        <h1 className="text-xl font-semibold tracking-[-0.02em] text-zinc-950">{title}</h1>
         <p className="text-xs text-zinc-500">
           {shortDay(startDay)} – {shortDay(endDay)} · compared with the previous period
         </p>
@@ -101,11 +105,13 @@ export function ReportHeader({
             {details ? "Overview" : "Details"}
           </Link>
         </Button>
-        <Button asChild variant="outline" size="sm">
-          <Link prefetch={false} href={csvHref}>
-            CSV
-          </Link>
-        </Button>
+        {showCsv ? (
+          <Button asChild variant="outline" size="sm">
+            <Link prefetch={false} href={csvHref}>
+              CSV
+            </Link>
+          </Button>
+        ) : null}
       </div>
     </div>
   );

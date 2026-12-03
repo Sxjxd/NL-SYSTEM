@@ -1,7 +1,10 @@
 "use server";
 
+import { isDenied, requireCapabilityAction } from "@/lib/access";
+import { recordAudit } from "@/lib/audit-log";
+import { resolveDiscountCode } from "@/lib/discount-apply";
 import { prisma, resolveBusinessId } from "@/lib/prisma";
-import { formatInvoiceNo, invoiceYearKey } from "@/lib/format";
+import { formatInvoiceNo, formatLkr, invoiceYearKey } from "@/lib/format";
 import { effectiveUnitCost } from "@/lib/costing";
 import { toActionError } from "@/lib/errors";
 import { lockInvoiceSequence, lockStockParticipants } from "@/lib/locks";
@@ -47,6 +50,7 @@ const saleSchema = z.object({
   items: z.array(saleItemSchema).min(1),
   shippingCharge: optionalMoney(z.coerce.number().int().nonnegative()),
   discountAmount: optionalMoney(z.coerce.number().int().nonnegative()),
+  discountCode: optionalText(40),
   preferredPaymentMethod: z.enum(paymentMethodValues).optional(),
   paymentMethod: optionalPaymentMethod,
   paymentAmount: optionalMoney(z.coerce.number().int().positive()),
@@ -62,6 +66,8 @@ export async function createSale(
   _prevState: SaleActionState,
   formData: FormData,
 ): Promise<SaleActionState> {
+  const actor = await requireCapabilityAction("sales");
+  if (isDenied(actor)) return actor;
   const rawItems = formData.get("items");
   let items: unknown = [];
   if (typeof rawItems === "string") {
@@ -81,6 +87,7 @@ export async function createSale(
     items,
     shippingCharge: formData.get("shippingCharge"),
     discountAmount: formData.get("discountAmount"),
+    discountCode: formData.get("discountCode"),
     preferredPaymentMethod: formData.get("preferredPaymentMethod"),
     paymentMethod: formData.get("paymentMethod"),
     paymentAmount: formData.get("paymentAmount"),
@@ -95,20 +102,26 @@ export async function createSale(
   const shippingCharge = Number.isFinite(v.shippingCharge as number)
     ? Number(v.shippingCharge)
     : 0;
-  const discountAmount = Number.isFinite(v.discountAmount as number)
+  const typedDiscount = Number.isFinite(v.discountAmount as number)
     ? Number(v.discountAmount)
     : 0;
+  const discountCodeInput = (v.discountCode ?? "").trim();
+  if (discountCodeInput && typedDiscount > 0) {
+    return { error: "Use a discount code or an amount, not both." };
+  }
+  let discountAmount = typedDiscount;
   const itemsTotal = v.items.reduce(
     (sum, item) => sum + item.qty * item.unitPrice,
     0,
   );
   const subtotal = itemsTotal + shippingCharge;
-  if (discountAmount > subtotal) {
+  if (!discountCodeInput && discountAmount > subtotal) {
     return { error: "Discount cannot exceed the item total plus shipping." };
   }
   const invoiceTotal = subtotal - discountAmount;
 
   if (
+    !discountCodeInput &&
     Number.isFinite(v.paymentAmount as number) &&
     Number(v.paymentAmount) > invoiceTotal
   ) {
@@ -171,6 +184,31 @@ export async function createSale(
         requestedBySku.set(sku, (requestedBySku.get(sku) ?? 0) + item.qty);
       }
 
+      let appliedCode: string | null = null;
+      let catalogDiscountId: string | null = null;
+      if (discountCodeInput) {
+        const quote = await resolveDiscountCode(
+          tx,
+          discountCodeInput,
+          v.items.map((item) => {
+            const variant = bySku.get(item.sku.trim());
+            if (!variant) throw new Error(`Unknown or archived SKU: ${item.sku.trim()}`);
+            return { productId: variant.productId, qty: item.qty, unitPrice: item.unitPrice };
+          }),
+        );
+        if ("error" in quote) throw new Error(quote.error);
+        discountAmount = quote.discountAmount;
+        appliedCode = quote.discountCode;
+        catalogDiscountId = quote.catalogDiscountId;
+      }
+      const saleTotal = itemsTotal + shippingCharge - discountAmount;
+      if (
+        Number.isFinite(v.paymentAmount as number) &&
+        Number(v.paymentAmount) > saleTotal
+      ) {
+        throw new Error("Payment amount cannot exceed the invoice total.");
+      }
+
       const isPreOrder = formData.get("preOrder") === "true";
 
       if (!isPreOrder) {
@@ -194,6 +232,8 @@ export async function createSale(
           status: "ISSUED",
           shippingCharge,
           discountAmount,
+          discountCode: appliedCode,
+          catalogDiscountId,
           preferredPaymentMethod: v.preferredPaymentMethod
             ? (canonicalPaymentMethod(v.preferredPaymentMethod) as PaymentMethod)
             : undefined,
@@ -245,7 +285,7 @@ export async function createSale(
         Number.isFinite(v.paymentAmount as number) &&
         Number(v.paymentAmount) > 0
       ) {
-        await tx.payment.create({
+        const payment = await tx.payment.create({
           data: {
             businessId,
             invoiceId: invoice.id,
@@ -253,8 +293,31 @@ export async function createSale(
             method: canonicalPaymentMethod(paymentMethod) as PaymentMethod,
             amount: Number(v.paymentAmount),
           },
+          select: { id: true },
+        });
+        await recordAudit(tx, actor, {
+          action: "payment.add",
+          entityType: "Payment",
+          entityId: payment.id,
+          summary: `${actor.name} recorded ${formatLkr(Number(v.paymentAmount))} ${canonicalPaymentMethod(paymentMethod)} on ${invoiceNo}.`,
+          after: { amount: Number(v.paymentAmount), method: canonicalPaymentMethod(paymentMethod) },
         });
       }
+      const saleTotalForLog = itemsTotal + shippingCharge - discountAmount;
+      await recordAudit(tx, actor, {
+        action: "sale.create",
+        entityType: "Invoice",
+        entityId: invoice.id,
+        summary: appliedCode
+          ? `${actor.name} recorded invoice ${invoiceNo} for ${v.customerName} at ${formatLkr(saleTotalForLog)} with code ${appliedCode}.`
+          : `${actor.name} recorded invoice ${invoiceNo} for ${v.customerName} at ${formatLkr(saleTotalForLog)}.`,
+        after: {
+          invoiceNo,
+          total: saleTotalForLog,
+          discountAmount,
+          discountCode: appliedCode,
+        },
+      });
     });
   } catch (error) {
     return {

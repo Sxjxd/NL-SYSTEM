@@ -1,6 +1,8 @@
 "use server";
 
 import Papa from "papaparse";
+import { isDenied, requireCapabilityAction } from "@/lib/access";
+import { recordAudit } from "@/lib/audit-log";
 import { prisma, resolveBusinessId } from "@/lib/prisma";
 import { postMovement } from "@/lib/stock-post";
 import { canonicalPaymentMethod, paymentMethodValues } from "@/lib/payment-methods";
@@ -61,6 +63,8 @@ export async function importInventory(
   _prevState: ImportActionState,
   formData: FormData,
 ): Promise<ImportActionState> {
+  const actor = await requireCapabilityAction("backup");
+  if (isDenied(actor)) return actor;
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) {
     return { error: "Please select a CSV file." };
@@ -158,6 +162,12 @@ export async function importInventory(
         }
         imported++;
       }
+      await recordAudit(tx, actor, {
+        action: "import.inventory",
+        entityType: "Import",
+        summary: `${actor.name} imported ${imported} products and skipped ${skipped}.`,
+        after: { imported, skipped },
+      });
     });
   } catch (err) {
     return {
@@ -175,6 +185,8 @@ export async function importExpenses(
   _prevState: ImportActionState,
   formData: FormData,
 ): Promise<ImportActionState> {
+  const actor = await requireCapabilityAction("backup");
+  if (isDenied(actor)) return actor;
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) {
     return { error: "Please select a CSV file." };
@@ -228,6 +240,12 @@ export async function importExpenses(
         });
         imported++;
       }
+      await recordAudit(tx, actor, {
+        action: "import.expenses",
+        entityType: "Import",
+        summary: `${actor.name} imported ${imported} expenses and skipped ${skipped}.`,
+        after: { imported, skipped },
+      });
     });
   } catch (err) {
     return {

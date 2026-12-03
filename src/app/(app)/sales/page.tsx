@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import { requireCapability } from "@/lib/access";
+import { canViewProfit } from "@/lib/permissions";
 import { formatLkr, formatPct } from "@/lib/format";
 import { customerContact } from "@/lib/customer-identity";
 import { stockPosition } from "@/lib/stock-ledger";
@@ -61,6 +63,8 @@ export default async function SalesPage({
 }: {
   searchParams?: Promise<Record<string, string | undefined>>;
 }) {
+  const actor = await requireCapability("sales");
+  const showProfit = canViewProfit(actor.role);
   const sp = (await searchParams) ?? {};
   const filters = parseSalesFilters(sp);
   const invoiceWhere = buildSalesInvoiceWhere(filters);
@@ -231,7 +235,7 @@ export default async function SalesPage({
                 <TH align="right">Paid</TH>
                 <TH align="right">Refunded</TH>
                 <TH align="right">Balance</TH>
-                <TH align="right">GP</TH>
+                {showProfit ? <TH align="right">GP</TH> : null}
                 <TH align="right" />
               </tr>
             </THead>
@@ -342,12 +346,14 @@ export default async function SalesPage({
                           <span className="text-zinc-400">—</span>
                         )}
                       </TD>
-                      <TD align="right" className="whitespace-nowrap">
-                        <div className="font-medium">{formatLkr(stats.gp)}</div>
-                        <div className="text-[11px] text-zinc-400">
-                          {formatPct(stats.margin)}
-                        </div>
-                      </TD>
+                      {showProfit ? (
+                        <TD align="right" className="whitespace-nowrap">
+                          <div className="font-medium">{formatLkr(stats.gp)}</div>
+                          <div className="text-[11px] text-zinc-400">
+                            {formatPct(stats.margin)}
+                          </div>
+                        </TD>
+                      ) : null}
                       <TD align="right">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>

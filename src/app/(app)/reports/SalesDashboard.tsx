@@ -54,21 +54,29 @@ export function SalesDashboard({
   outstanding: number;
   preOrderDeposits: number;
   preOrderDue: number;
-  supplierOwed: number;
-  stockValue: number;
+  supplierOwed: number | null;
+  stockValue: number | null;
   openRows: OpenRow[];
   lowStock: StockRow[];
   deadStock: StockRow[];
   detailsHref: string;
 }) {
   const series = useMemo(() => {
+    if (!showProfit) {
+      return current.trend.map((day) => ({
+        day: day.day,
+        label: day.day.slice(5),
+        revenue: day.revenue,
+        orders: day.orders,
+      }));
+    }
     const share = current.expenses / Math.max(1, current.trend.length);
     return current.trend.map((day) => ({
       ...day,
       label: day.day.slice(5),
       net: day.grossProfit - share,
     }));
-  }, [current.expenses, current.trend]);
+  }, [current.expenses, current.trend, showProfit]);
 
   return (
     <div className="space-y-3">
@@ -105,7 +113,7 @@ export function SalesDashboard({
 
       <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-zinc-500">
         <span title={formatLkr(current.units)}>{current.units} units</span>
-        <span title={formatLkr(current.expenses)}>Expenses {formatLkrCompact(current.expenses)}</span>
+        {showProfit ? <span title={formatLkr(current.expenses)}>Expenses {formatLkrCompact(current.expenses)}</span> : null}
         <span title={formatLkr(current.refunds)}>Refunds {formatLkrCompact(current.refunds)}</span>
         <span title={formatLkr(current.collected)}>Collected {formatLkrCompact(current.collected)}</span>
         {current.voidedCollected > 0 ? (
@@ -116,8 +124,12 @@ export function SalesDashboard({
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <Tile href="/sales?status=pending" icon={Wallet} label="Customers owe" value={outstanding} />
         <Tile href="/sales/pre-orders" icon={HandCoins} label="Deposits held" value={preOrderDeposits} hint={`${formatLkrCompact(preOrderDue)} still due`} />
-        <Tile href="/inventory/purchase-orders" icon={Truck} label="Owed to suppliers" value={supplierOwed} />
-        {showProfit ? <Tile href="/inventory" icon={Boxes} label="Stock at cost" value={stockValue} /> : null}
+        {showProfit && supplierOwed != null ? (
+          <Tile href="/inventory/purchase-orders" icon={Truck} label="Owed to suppliers" value={supplierOwed} />
+        ) : null}
+        {showProfit && stockValue != null ? (
+          <Tile href="/inventory" icon={Boxes} label="Stock at cost" value={stockValue} />
+        ) : null}
       </div>
 
       <div className="grid gap-3 xl:grid-cols-5">
@@ -197,7 +209,7 @@ export function SalesDashboard({
             <Attention href="/inventory" icon={CircleAlert} label="Low after incoming orders" count={lowStock.length} />
             <Attention href={detailsHref} icon={PackageX} label="Dead stock" count={deadStock.length} />
             <Attention href="/sales?status=pending" icon={Wallet} label="Still to collect" count={openRows.length} />
-            {current.missingCostUnits > 0 ? (
+            {showProfit && current.missingCostUnits > 0 ? (
               <Link href={detailsHref} className="block text-xs text-amber-800 hover:underline">
                 {current.missingCostUnits} sold {current.missingCostUnits === 1 ? "unit has" : "units have"} no cost
               </Link>

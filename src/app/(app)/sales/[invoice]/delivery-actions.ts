@@ -1,5 +1,7 @@
 "use server";
 
+import { isDenied, requireCapabilityAction } from "@/lib/access";
+import { recordAudit } from "@/lib/audit-log";
 import { prisma } from "@/lib/prisma";
 import { toActionError } from "@/lib/errors";
 import { revalidatePath } from "next/cache";
@@ -16,6 +18,8 @@ export async function updateDelivery(
   _prev: DeliveryActionState,
   formData: FormData,
 ): Promise<DeliveryActionState> {
+  const actor = await requireCapabilityAction("sales");
+  if (isDenied(actor)) return actor;
   const parsed = z
     .object({
       invoiceNo: z.string().min(1),
@@ -35,23 +39,34 @@ export async function updateDelivery(
 
   const invoiceNo = parsed.data.invoiceNo.replace(/^#/, "");
   try {
-    const invoice = await prisma.invoice.findFirst({
-      where: { OR: [{ invoiceNo }, { invoiceNo: `#${invoiceNo}` }] },
-      select: { id: true },
-    });
-    if (!invoice) return { error: "Invoice not found." };
-    await prisma.invoice.update({
-      where: { id: invoice.id },
-      data: {
-        courier: parsed.data.courier?.trim() || null,
-        trackingNumber: parsed.data.trackingNumber?.trim() || null,
-        dispatchedAt: parsed.data.dispatchedAt
-          ? new Date(`${parsed.data.dispatchedAt}T00:00:00.000Z`)
-          : null,
-        deliveredAt: parsed.data.deliveredAt
-          ? new Date(`${parsed.data.deliveredAt}T00:00:00.000Z`)
-          : null,
-      },
+    await prisma.$transaction(async (tx) => {
+      const invoice = await tx.invoice.findFirst({
+        where: { OR: [{ invoiceNo }, { invoiceNo: `#${invoiceNo}` }] },
+        select: { id: true, invoiceNo: true },
+      });
+      if (!invoice) throw new Error("Invoice not found.");
+      const courier = parsed.data.courier?.trim() || null;
+      const trackingNumber = parsed.data.trackingNumber?.trim() || null;
+      await tx.invoice.update({
+        where: { id: invoice.id },
+        data: {
+          courier,
+          trackingNumber,
+          dispatchedAt: parsed.data.dispatchedAt
+            ? new Date(`${parsed.data.dispatchedAt}T00:00:00.000Z`)
+            : null,
+          deliveredAt: parsed.data.deliveredAt
+            ? new Date(`${parsed.data.deliveredAt}T00:00:00.000Z`)
+            : null,
+        },
+      });
+      await recordAudit(tx, actor, {
+        action: "delivery.update",
+        entityType: "Invoice",
+        entityId: invoice.id,
+        summary: `${actor.name} updated delivery for ${invoice.invoiceNo}.`,
+        after: { courier, trackingNumber },
+      });
     });
   } catch (error) {
     return { error: toActionError(error, "Could not save delivery details.") };

@@ -88,7 +88,7 @@ export function StockAdjustForm({ variants }: { variants: VariantOption[] }) {
               required
             />
           </div>
-          <div>
+          <div className="md:col-span-2">
             <Label>Reason</Label>
             <Select name="reason" defaultValue="Stock count correction">
               <option>Stock count correction</option>

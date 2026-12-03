@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { requireCapability } from "@/lib/access";
+import { canViewProfit } from "@/lib/permissions";
 import { currentStock } from "@/lib/inventory";
 import {
   invoiceDetailInclude,
@@ -33,6 +35,8 @@ export default async function InvoiceDetailPage({
 }: {
   params: Promise<{ invoice: string }>;
 }) {
+  const actor = await requireCapability("sales");
+  const showProfit = canViewProfit(actor.role);
   const { invoice } = await params;
   const decodedInvoice = decodeURIComponent(invoice);
   const legacyInvoiceNo = decodedInvoice.startsWith("#")
@@ -282,10 +286,11 @@ export default async function InvoiceDetailPage({
       </div>
 
       <InvoiceDetailTabs
+        showProfit={showProfit}
         stats={{
           revenue: stats.revenue,
-          gp: stats.gp,
-          margin: stats.margin,
+          gp: showProfit ? stats.gp : null,
+          margin: showProfit ? stats.margin : null,
           balance: stats.balance,
           paid: stats.paid,
           refunded: stats.refunded,
@@ -294,6 +299,7 @@ export default async function InvoiceDetailPage({
           itemsSubtotal,
           shippingCharge: inv.shippingCharge,
           discountAmount: inv.discountAmount,
+          discountCode: inv.discountCode,
         }}
         lineItems={lineItems}
         edit={
@@ -319,6 +325,7 @@ export default async function InvoiceDetailPage({
                   customerAddress: inv.customer?.address ?? "",
                   shippingCharge: inv.shippingCharge,
                   discountAmount: inv.discountAmount,
+                  discountCode: inv.discountCode,
                   preferredPaymentMethod: inv.preferredPaymentMethod ?? "BANK",
                   salesChannel: inv.salesChannel ?? "",
                   notes: inv.notes ?? "",

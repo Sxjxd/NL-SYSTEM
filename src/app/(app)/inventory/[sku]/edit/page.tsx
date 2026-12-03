@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { requireCapability } from "@/lib/access";
+import { roleAllows } from "@/lib/permissions";
 import { effectiveUnitCost } from "@/lib/costing";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,29 +17,34 @@ export default async function EditSkuPage({
 }: {
   params: Promise<{ sku: string }>;
 }) {
+  const actor = await requireCapability("catalogWrite");
+  const showCost = roleAllows(actor.role, "profit");
   const { sku } = await params;
   const decodedSku = decodeURIComponent(sku);
   const variant = await prisma.variant.findFirst({
     where: { sku: decodedSku },
-    include: {
-      product: true,
-      stockIns: {
-        orderBy: { receivedDate: "desc" },
-        include: { supplierRecord: true },
-      },
-    },
+    include: { product: true },
   });
 
   if (!variant || !variant.active) notFound();
 
-  const latestStockIn = variant.stockIns[0] ?? null;
+  const stockIns = showCost
+    ? await prisma.stockIn.findMany({
+        where: { variantId: variant.id },
+        orderBy: { receivedDate: "desc" },
+        include: { supplierRecord: true },
+      })
+    : [];
+  const latestStockIn = stockIns[0] ?? null;
   const [productList, supplierList] = await Promise.all([
     prisma.product.findMany({ select: { brand: true, category: true } }),
-    prisma.supplier.findMany({
-      where: { active: true },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    }),
+    showCost
+      ? prisma.supplier.findMany({
+          where: { active: true },
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        })
+      : Promise.resolve([]),
   ]);
   const brands = Array.from(
     new Set([
@@ -66,13 +73,15 @@ export default async function EditSkuPage({
         <div>
           <PageTitle>Edit SKU</PageTitle>
           <PageDescription>
-            Update catalog details and current target/cost fields.
+            {showCost ? "Update catalog details, the sell price, and cost." : "Photos, sizes, status, and the sell price."}
           </PageDescription>
         </div>
         <PageActions>
-          <Button asChild variant="outline" size="sm">
-            <Link prefetch={false} href="/inventory/stock-ins">Stock-in history</Link>
-          </Button>
+          {showCost ? (
+            <Button asChild variant="outline" size="sm">
+              <Link prefetch={false} href="/inventory/stock-ins">Stock-in history</Link>
+            </Button>
+          ) : null}
           <Button asChild variant="outline" size="sm">
             <Link prefetch={false} href="/inventory">Back</Link>
           </Button>
@@ -85,12 +94,26 @@ export default async function EditSkuPage({
         </CardHeader>
         <CardContent>
           <EditSkuForm
-            variant={variant}
+            variant={{
+              sku: variant.sku,
+              sizeLabel: variant.sizeLabel,
+              color: variant.color,
+              targetPrice: variant.targetPrice,
+              imageUrl: variant.imageUrl,
+              reorderPoint: variant.reorderPoint,
+              product: {
+                brand: variant.product.brand,
+                category: variant.product.category,
+                modelName: variant.product.modelName,
+                status: variant.product.status,
+              },
+            }}
             brands={brands}
             categories={categories}
-            effectiveCost={effectiveCost}
+            effectiveCost={showCost ? effectiveCost : 0}
+            showCost={showCost}
             latestStockIn={
-              latestStockIn
+              showCost && latestStockIn
                 ? {
                     id: latestStockIn.id,
                     unitCost: latestStockIn.unitCost,
@@ -102,7 +125,9 @@ export default async function EditSkuPage({
         </CardContent>
       </Card>
 
-      <StockInHistory sku={variant.sku} stockIns={variant.stockIns} suppliers={supplierList} />
+      {showCost ? (
+        <StockInHistory sku={variant.sku} stockIns={stockIns} suppliers={supplierList} />
+      ) : null}
     </Page>
   );
 }

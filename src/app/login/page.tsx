@@ -13,7 +13,7 @@ export default async function LoginPage({
         <div>
           <h1 className="text-xl font-semibold text-zinc-950">Sign in</h1>
           <p className="mt-1 text-sm text-zinc-500">
-            Nitro Labs — single-owner access
+            Nitro Labs. Use your email, or the owner username.
           </p>
         </div>
 

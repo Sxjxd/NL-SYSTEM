@@ -34,7 +34,7 @@ export function PaymentForm({
 
   return (
     <div className="space-y-3">
-      <form action={action} className="grid gap-2 sm:grid-cols-4">
+      <form action={action} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <input type="hidden" name="poNumber" value={poNumber} />
         <ActionStateBanner error={state.error} />
         <div>

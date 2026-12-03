@@ -357,7 +357,7 @@ export function ReturnExchangeForm({
       </FormSection>
 
       <FormSection title="Refund (optional)">
-        <div className="grid gap-3 md:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div>
             <Label>Date</Label>
             <Input

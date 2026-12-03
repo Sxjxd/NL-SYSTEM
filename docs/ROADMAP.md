@@ -90,6 +90,10 @@ The bullets below are the original phase.
 
 ## Phase 5 — API for the ERP and a future storefront
 
+**This is the current change.** People sign in with their own password. The shared owner login still works. Roles are enforced on the server. Marketing sees selling prices and not cost. Sales managers can void, refund, and adjust stock, and never see cost. Activity is an owner-only append-only log. New products start as Draft. Discount codes apply in the shop as well as on the future storefront, and revenue is net of that discount. Apply `prisma/migrations/20261203030000_roles_audit_catalog/migration.sql` on a database you control before deploying. This change did not apply it to production. Check with `scripts/verify-roles-audit.sql`. See `docs/api-and-mcp-plan.md`.
+
+The bullets below are the original phase.
+
 - `/api/v1` over the same `src/lib` rules. No second copy of the money math.
 - Public catalog: products, variants, collections, sellable quantity. No cost, no suppliers, no customer list.
 - Checkout creates a sales order in this ERP (pre-order capable) and records the deposit.

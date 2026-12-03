@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 
 /** Lean include for inventory list, reports, and sale SKU stock checks. */
 export const variantStockInclude = {
-  product: { select: { brand: true, category: true, modelName: true } },
+  product: { select: { id: true, brand: true, category: true, modelName: true, status: true } },
   stockIns: {
     select: { qty: true, unitCost: true, extraCost: true, receivedDate: true },
     orderBy: { receivedDate: "desc" as const },
@@ -22,7 +22,7 @@ export const variantStockSelect = {
   targetPrice: true,
   imageUrl: true,
   reorderPoint: true,
-  product: { select: { brand: true, category: true, modelName: true } },
+  product: { select: { id: true, brand: true, category: true, modelName: true, status: true } },
   stockIns: variantStockInclude.stockIns,
   adjustments: variantStockInclude.adjustments,
   invoiceItems: variantStockInclude.invoiceItems,

@@ -141,7 +141,7 @@ The storefront must not receive unit cost, supplier names, or customer lists. Av
 
 - `Business`, `AppUser`, `Membership`.
 - `businessId` on every shop table, defaulting to Nitro Labs so existing writes keep working during the rollout. The Prisma extension forces the current business on reads and writes.
-- The signed-in username is stored as `OWNER` of the current business. The password is still the shared env password, and roles are not checked on each action yet. Stop auto-promoting usernames once staff accounts exist (`src/lib/actor.ts`).
+- The signed-in username is stored as `OWNER` of the current business. The shared env password still signs that owner in. Every other person is a membership. `src/lib/permissions.ts` is the only allow-list, and pages, actions, and cookie routes call `requireCapability` before they read or write. Cost and profit are removed before a restricted role receives a payload. The activity log is append-only.
 - Session expiry, open-redirect block, production auth fail-closed, IP login throttle, safer error text, framing headers.
 - Row locks on stock and payment changes. Advisory lock on invoice numbers.
 - Full-return stock balancing. Payments are voided, not deleted.

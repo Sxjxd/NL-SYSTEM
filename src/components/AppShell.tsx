@@ -16,6 +16,8 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  ScrollText,
+  UserRound,
   PackagePlus,
   Receipt,
   Upload,
@@ -29,6 +31,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { NavigationProgress } from "@/components/NavigationProgress";
 import { GlobalSearch } from "@/components/GlobalSearch";
+import { canVisit, homeForRole, roleAllows } from "@/lib/permissions";
+import { Store, KeyRound } from "lucide-react";
 import type { DatabaseMode } from "@/lib/runtime";
 
 const navItems = [
@@ -43,6 +47,10 @@ const navItems = [
   { href: "/insights", label: "Insights", icon: BarChart3 },
   { href: "/import", label: "Import", icon: Upload },
   { href: "/backup", label: "Backup", icon: Database },
+  { href: "/activity", label: "Activity", icon: ScrollText },
+  { href: "/storefront", label: "Storefront", icon: Store },
+  { href: "/settings/team", label: "Team", icon: UserRound },
+  { href: "/settings/api-keys", label: "API keys", icon: KeyRound },
 ] as const;
 
 const quickActions = [
@@ -53,12 +61,18 @@ const quickActions = [
 export function AppShell({
   children,
   databaseMode,
+  role = "OWNER",
 }: {
   children: React.ReactNode;
   databaseMode: DatabaseMode;
+  role?: string;
 }) {
   const pathname = usePathname();
-  const active = navItems.find(
+  const visibleNav = navItems.filter((item) => canVisit(role, item.href));
+  const visibleQuick = quickActions.filter((action) =>
+    action.href === "/sales" ? roleAllows(role, "sales") : roleAllows(role, "purchases"),
+  );
+  const active = visibleNav.find(
     (item) => pathname === item.href || pathname?.startsWith(`${item.href}/`),
   );
 
@@ -68,7 +82,7 @@ export function AppShell({
       <div className="flex min-h-screen w-full">
         <aside className="hidden w-56 shrink-0 border-r border-zinc-200/80 bg-white/90 px-3 py-4 shadow-[1px_0_0_rgba(24,24,27,0.02)] backdrop-blur md:flex md:flex-col">
           <Link prefetch={false}
-            href="/dashboard"
+            href={homeForRole(role)}
             className="mb-5 flex items-center gap-2.5 rounded-xl px-1 py-1"
           >
             <Image
@@ -89,7 +103,7 @@ export function AppShell({
           </Link>
 
           <nav className="flex flex-col gap-1">
-            {navItems.map((item) => {
+            {visibleNav.map((item) => {
               const path = pathname ?? "";
               const matches = path === item.href || path.startsWith(`${item.href}/`);
               const ownedByChild = navItems.some(
@@ -123,26 +137,28 @@ export function AppShell({
             })}
           </nav>
 
-          <div className="mt-5 rounded-xl border border-zinc-200 bg-zinc-50/70 p-2">
-            <div className="mb-1.5 px-1 text-[10px] font-medium uppercase tracking-wide text-zinc-500">
-              Quick actions
+          {visibleQuick.length > 0 ? (
+            <div className="mt-5 rounded-xl border border-zinc-200 bg-zinc-50/70 p-2">
+              <div className="mb-1.5 px-1 text-[10px] font-medium uppercase tracking-wide text-zinc-500">
+                Quick actions
+              </div>
+              <div className="space-y-1">
+                {visibleQuick.map((action) => {
+                  const Icon = action.icon;
+                  return (
+                    <Link prefetch={false}
+                      key={action.href}
+                      href={action.href}
+                      className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-white hover:text-zinc-950 hover:shadow-sm"
+                    >
+                      <Icon className="h-3.5 w-3.5 text-zinc-400" />
+                      {action.label}
+                    </Link>
+                  );
+                })}
+              </div>
             </div>
-            <div className="space-y-1">
-              {quickActions.map((action) => {
-                const Icon = action.icon;
-                return (
-                  <Link prefetch={false}
-                    key={action.href}
-                    href={action.href}
-                    className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-white hover:text-zinc-950 hover:shadow-sm"
-                  >
-                    <Icon className="h-3.5 w-3.5 text-zinc-400" />
-                    {action.label}
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
+          ) : null}
 
           <div className="mt-auto border-t border-zinc-100 pt-3">
             <div
@@ -178,7 +194,7 @@ export function AppShell({
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="w-56">
-                    {navItems.map((item) => {
+                    {visibleNav.map((item) => {
                       const Icon = item.icon;
                       return (
                         <DropdownMenuItem key={item.href} asChild>
@@ -200,7 +216,7 @@ export function AppShell({
                     className="h-5 w-5 shrink-0 object-contain md:hidden"
                     aria-hidden
                   />
-                  <Link prefetch={false} href="/dashboard" className="font-medium text-zinc-800 hover:text-zinc-950">
+                  <Link prefetch={false} href={homeForRole(role)} className="font-medium text-zinc-800 hover:text-zinc-950">
                     Nitro Labs
                   </Link>
                   {active ? (
@@ -219,7 +235,7 @@ export function AppShell({
                   <GlobalSearch variant="icon" />
                 </div>
                 <div className="hidden items-center gap-2 sm:flex">
-                {quickActions.map((action) => {
+                {visibleQuick.map((action) => {
                   const Icon = action.icon;
                   return (
                     <Button

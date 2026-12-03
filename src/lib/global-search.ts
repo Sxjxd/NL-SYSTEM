@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { customerContact } from "@/lib/customer-identity";
+import type { InventoryMode } from "@/lib/permissions";
 
 const RESULT_LIMIT = 6;
 
@@ -16,7 +17,10 @@ export type GlobalSearchResults = {
   skus: SearchResult[];
 };
 
-export async function runGlobalSearch(rawQuery: string): Promise<GlobalSearchResults> {
+export async function runGlobalSearch(
+  rawQuery: string,
+  mode: InventoryMode = "owner",
+): Promise<GlobalSearchResults> {
   const query = rawQuery.trim();
   if (!query) {
     return { customers: [], invoices: [], skus: [] };
@@ -102,7 +106,10 @@ export async function runGlobalSearch(rawQuery: string): Promise<GlobalSearchRes
       ]
         .filter(Boolean)
         .join(" · "),
-      href: `/inventory/${encodeURIComponent(v.sku)}/edit`,
+      href:
+        mode === "owner" || mode === "catalog"
+          ? `/inventory/${encodeURIComponent(v.sku)}/edit`
+          : "/inventory",
     })),
   };
 }
