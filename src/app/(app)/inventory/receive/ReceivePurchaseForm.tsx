@@ -151,7 +151,7 @@ export function ReceivePurchaseForm({
       <ActionStateBanner error={state.error} />
 
       <FormSection title="Purchase details">
-      <div className="grid gap-3 md:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div>
           <Label>Date received</Label>
           <Input
@@ -369,8 +369,8 @@ function ExistingLineFields({
   onChange: (next: ExistingLine) => void;
 }) {
   return (
-    <div className="grid items-end gap-3 md:grid-cols-12">
-      <div className="md:col-span-6">
+    <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-6">
+      <div className="sm:col-span-2 lg:col-span-3">
         <Label>SKU</Label>
         <Combobox
           options={skus.map((sku) => ({
@@ -386,7 +386,7 @@ function ExistingLineFields({
           emptyText="No active SKUs yet."
         />
       </div>
-      <div className="md:col-span-2">
+      <div>
         <Label>Qty</Label>
         <Input
           type="number"
@@ -398,7 +398,7 @@ function ExistingLineFields({
           }
         />
       </div>
-      <div className="md:col-span-3">
+      <div className="lg:col-span-1">
         <Label>Unit cost (LKR)</Label>
         <Input
           type="number"
@@ -410,7 +410,7 @@ function ExistingLineFields({
           }
         />
       </div>
-      <div className="md:col-span-1 text-right text-sm text-zinc-600">
+      <div className="text-right text-sm text-zinc-600 lg:self-end">
         {formatLkr((line.qty || 0) * (line.unitCost || 0))}
       </div>
     </div>
@@ -429,7 +429,7 @@ function NewLineFields({
   onChange: (next: NewLine) => void;
 }) {
   return (
-    <div className="grid gap-3 md:grid-cols-6">
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       <div>
         <Label>Brand</Label>
         <CreatableCombobox
@@ -452,7 +452,7 @@ function NewLineFields({
           createPrefix="Add category"
         />
       </div>
-      <div className="md:col-span-2">
+      <div className="sm:col-span-2 xl:col-span-1">
         <Label>Product model</Label>
         <Input
           placeholder="e.g. Future 7 Match FG"
@@ -492,7 +492,7 @@ function NewLineFields({
         </div>
       </div>
       <div>
-        <Label>Target price (LKR)</Label>
+        <Label>Sell price (LKR)</Label>
         <Input
           type="number"
           min={0}
@@ -530,7 +530,7 @@ function NewLineFields({
           }
         />
       </div>
-      <div className="md:col-span-2 text-right text-sm text-zinc-600 self-end">
+      <div className="text-right text-sm text-zinc-600 self-end sm:col-span-2 xl:col-span-3">
         Line total:{" "}
         <span className="font-semibold text-zinc-950">
           {formatLkr((line.qty || 0) * (line.unitCost || 0))}

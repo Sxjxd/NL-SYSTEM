@@ -137,26 +137,28 @@ export function AppShell({
             })}
           </nav>
 
-          <div className="mt-5 rounded-xl border border-zinc-200 bg-zinc-50/70 p-2">
-            <div className="mb-1.5 px-1 text-[10px] font-medium uppercase tracking-wide text-zinc-500">
-              Quick actions
+          {visibleQuick.length > 0 ? (
+            <div className="mt-5 rounded-xl border border-zinc-200 bg-zinc-50/70 p-2">
+              <div className="mb-1.5 px-1 text-[10px] font-medium uppercase tracking-wide text-zinc-500">
+                Quick actions
+              </div>
+              <div className="space-y-1">
+                {visibleQuick.map((action) => {
+                  const Icon = action.icon;
+                  return (
+                    <Link prefetch={false}
+                      key={action.href}
+                      href={action.href}
+                      className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-white hover:text-zinc-950 hover:shadow-sm"
+                    >
+                      <Icon className="h-3.5 w-3.5 text-zinc-400" />
+                      {action.label}
+                    </Link>
+                  );
+                })}
+              </div>
             </div>
-            <div className="space-y-1">
-              {visibleQuick.map((action) => {
-                const Icon = action.icon;
-                return (
-                  <Link prefetch={false}
-                    key={action.href}
-                    href={action.href}
-                    className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-white hover:text-zinc-950 hover:shadow-sm"
-                  >
-                    <Icon className="h-3.5 w-3.5 text-zinc-400" />
-                    {action.label}
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
+          ) : null}
 
           <div className="mt-auto border-t border-zinc-100 pt-3">
             <div

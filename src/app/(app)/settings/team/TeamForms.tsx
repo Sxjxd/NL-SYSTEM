@@ -35,7 +35,7 @@ export function EditMemberForm({
   return (
     <form action={formAction} className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
       <input type="hidden" name="membershipId" value={membershipId} />
-      <Select name="role" value={nextRole} onChange={(event) => setNextRole(event.target.value)} aria-label="Role">
+      <Select name="role" value={nextRole} onChange={(event) => setNextRole(event.target.value)} aria-label="Role" className="sm:w-auto">
         {editableRoles.map((item) => (
           <option key={item} value={item}>
             {shopRoleLabels[item]}
@@ -47,6 +47,7 @@ export function EditMemberForm({
         value={nextActive}
         onChange={(event) => setNextActive(event.target.value)}
         aria-label="Access"
+        className="sm:w-auto"
       >
         <option value="yes">Can sign in</option>
         <option value="no">Deactivated</option>

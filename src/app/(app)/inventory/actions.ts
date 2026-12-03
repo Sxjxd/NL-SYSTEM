@@ -20,6 +20,7 @@ function photoFromFormData(formData: FormData): File | null {
 export type ActionState = {
   ok?: boolean;
   error?: string;
+  catalogStatus?: "ACTIVE" | "DRAFT";
 };
 
 const optionalText = (max: number) =>
@@ -888,12 +889,13 @@ const updateSkuSchema = z.object({
   modelName: z.string().min(1).max(100),
   sizeLabel: z.string().min(1).max(50),
   color: optionalText(50),
-  targetPrice: z.coerce.number().int().positive().optional().or(z.nan()),
-  reorderPoint: z.coerce.number().int().nonnegative().optional().or(z.nan()),
+  targetPrice: optionalMoney(z.coerce.number().int().positive()),
+  reorderPoint: optionalMoney(z.coerce.number().int().nonnegative()),
   latestStockInId: optionalText(80),
-  latestUnitCost: z.coerce.number().int().positive().optional().or(z.nan()),
-  latestExtraCost: z.coerce.number().int().nonnegative().optional().or(z.nan()),
+  latestUnitCost: optionalMoney(z.coerce.number().int().positive()),
+  latestExtraCost: optionalMoney(z.coerce.number().int().nonnegative()),
   removePhoto: optionalText(10),
+  catalogStatus: z.enum(["ACTIVE", "DRAFT"]).optional(),
 });
 
 export async function updateSku(
@@ -915,6 +917,7 @@ export async function updateSku(
     latestUnitCost: formData.get("latestUnitCost"),
     latestExtraCost: formData.get("latestExtraCost"),
     removePhoto: formData.get("removePhoto"),
+    catalogStatus: formData.get("catalogStatus") || undefined,
   });
   if (!parsed.success) {
     return { error: "Please complete the SKU details." };
@@ -1015,6 +1018,21 @@ export async function updateSku(
         }
       }
 
+      if (v.catalogStatus && v.catalogStatus !== product.status) {
+        await tx.product.update({
+          where: { id: product.id },
+          data: { status: v.catalogStatus },
+        });
+        await recordAudit(tx, actor, {
+          action: "product.status",
+          entityType: "Product",
+          entityId: product.id,
+          summary: `${actor.name} marked ${product.modelName} as ${v.catalogStatus === "DRAFT" ? "Draft" : "Active"}.`,
+          before: { status: product.status },
+          after: { status: v.catalogStatus },
+        });
+      }
+
       const nextPrice = Number.isFinite(v.targetPrice as number) ? Number(v.targetPrice) : null;
       if (nextPrice !== variant.targetPrice) {
         await recordAudit(tx, actor, {
@@ -1068,7 +1086,7 @@ export async function updateSku(
   revalidatePath("/inventory/receive");
   revalidatePath("/sales");
   revalidatePath("/insights");
-  return { ok: true, error: photoWarning };
+  return { ok: true, error: photoWarning, catalogStatus: v.catalogStatus };
 }
 
 const updateStockInSchema = z.object({

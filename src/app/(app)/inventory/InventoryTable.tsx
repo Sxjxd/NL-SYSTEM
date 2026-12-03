@@ -160,18 +160,18 @@ export function InventoryTable({
     <>
       {/* Filter bar */}
       <div className="border-b border-zinc-100 px-4 py-3 space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search SKU, brand, model…"
-            className="h-8 w-56 text-sm"
+            className="h-8 w-full min-w-0 text-sm sm:col-span-2 xl:col-span-4"
           />
 
           <Select
             value={stockFilter}
             onChange={(e) => setStockFilter(e.target.value as StockFilter)}
-            className="h-8 text-sm w-44"
+            className="h-8 w-full min-w-0 text-sm"
           >
             <option value="all">All stock levels</option>
             <option value="in-stock">In stock (&gt;0)</option>
@@ -182,7 +182,7 @@ export function InventoryTable({
           <Select
             value={brandFilter}
             onChange={(e) => setBrandFilter(e.target.value)}
-            className="h-8 min-w-[11rem] text-sm"
+            className="h-8 w-full min-w-0 text-sm"
           >
             <option value="">All brands</option>
             {brands.map((b) => (
@@ -195,7 +195,7 @@ export function InventoryTable({
           <Select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="h-8 text-sm w-40"
+            className="h-8 w-full min-w-0 text-sm"
           >
             <option value="">All categories</option>
             {categories.map((c) => (
@@ -208,7 +208,7 @@ export function InventoryTable({
           <Select
             value={sortKey}
             onChange={(e) => setSortKey(e.target.value as SortKey)}
-            className="h-8 min-w-[11rem] text-sm"
+            className="h-8 w-full min-w-0 text-sm"
           >
             <option value="default">Sort: Brand / SKU</option>
             <option value="stock-desc">Sort: Stock high → low</option>
@@ -247,12 +247,12 @@ export function InventoryTable({
               <TH>Product</TH>
               <TH>Variant</TH>
               {!showCosts ? null : <TH align="right">Cost</TH>}
-              <TH align="right">Target</TH>
+              <TH align="right">Sell price</TH>
               {!showCosts ? null : <TH align="right">Margin</TH>}
               <TH align="right">Sold</TH>
               <TH align="right">On hand</TH>
               <TH align="right">Reserved</TH>
-              <TH align="right">Sell</TH>
+              <TH align="right">Available</TH>
               {canEdit ? <TH align="right">Actions</TH> : null}
             </tr>
           </THead>

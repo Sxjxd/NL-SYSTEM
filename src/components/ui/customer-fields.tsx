@@ -72,7 +72,7 @@ export function CustomerFields({
   return (
     <>
       {customers.length > 0 ? (
-        <div className={gridCols === 6 ? "md:col-span-3" : "md:col-span-4"}>
+        <div className={gridCols === 6 ? "" : "md:col-span-4"}>
           <Label>Saved customer</Label>
           <Combobox
             options={customerOptions}
@@ -88,9 +88,7 @@ export function CustomerFields({
       <div
         className={
           gridCols === 6
-            ? customers.length > 0
-              ? "md:col-span-3"
-              : "md:col-span-2"
+            ? ""
             : customers.length > 0
               ? "md:col-span-3"
               : "md:col-span-4"
@@ -120,7 +118,7 @@ export function CustomerFields({
           disabled={disabled}
         />
       </div>
-      <div className={gridCols === 6 ? "md:col-span-2" : "md:col-span-3"}>
+      <div className={gridCols === 6 ? "" : "md:col-span-3"}>
         <Label>Phone</Label>
         <Input
           name="customerPhone"
@@ -130,7 +128,7 @@ export function CustomerFields({
           disabled={disabled}
         />
       </div>
-      <div className={gridCols === 6 ? "md:col-span-2" : "md:col-span-3"}>
+      <div className={gridCols === 6 ? "sm:col-span-2" : "md:col-span-3"}>
         <Label>Instagram</Label>
         <Input
           name="customerInstagram"
@@ -140,7 +138,7 @@ export function CustomerFields({
           disabled={disabled}
         />
       </div>
-      <div className={gridCols === 6 ? "md:col-span-6" : "md:col-span-12"}>
+      <div className={gridCols === 6 ? "sm:col-span-2" : "md:col-span-12"}>
         <Label>Delivery address</Label>
         <Input
           name="customerAddress"

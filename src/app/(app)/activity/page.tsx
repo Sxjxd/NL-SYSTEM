@@ -97,7 +97,7 @@ export default async function ActivityPage({
       </div>
       <form className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end" action="/activity">
         <input type="hidden" name="area" value={area} />
-        <Select name="person" defaultValue={person} aria-label="Person" className="sm:w-48">
+        <Select name="person" defaultValue={person} aria-label="Person" className="w-full sm:w-auto sm:min-w-[16rem]">
           <option value="">Everyone</option>
           {people.map((row) => (
             <option key={row.actorName} value={row.actorName}>
@@ -105,7 +105,7 @@ export default async function ActivityPage({
             </option>
           ))}
         </Select>
-        <Input name="day" type="date" defaultValue={day} aria-label="Date" className="sm:w-44" />
+        <Input name="day" type="date" defaultValue={day} aria-label="Date" className="w-full sm:w-48" />
         <Button type="submit" variant="outline" size="sm">
           Filter
         </Button>

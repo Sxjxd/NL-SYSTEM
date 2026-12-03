@@ -54,14 +54,14 @@ function PaymentRow({
         <ActionStateBanner error={state.error} />
       </div>
 
-      <form action={formAction} className="grid gap-3 md:grid-cols-12">
+      <form action={formAction} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <input type="hidden" name="invoiceNo" value={invoiceNo} />
         <input type="hidden" name="paymentId" value={payment.id} />
-        <div className="md:col-span-3">
+        <div>
           <Label>Date</Label>
           <Input name="date" type="date" defaultValue={payment.date} disabled={disabled} />
         </div>
-        <div className="md:col-span-2">
+        <div>
           <Label>Method</Label>
           <Select name="method" defaultValue={canonicalPaymentMethod(payment.method)} disabled={disabled}>
             {paymentMethodOptions.map((option) => (
@@ -71,7 +71,7 @@ function PaymentRow({
             ))}
           </Select>
         </div>
-        <div className="md:col-span-2">
+        <div>
           <Label>Amount</Label>
           <Input
             name="amount"
@@ -82,11 +82,11 @@ function PaymentRow({
             disabled={disabled}
           />
         </div>
-        <div className="md:col-span-3">
+        <div>
           <Label>Reference</Label>
           <Input name="reference" defaultValue={payment.reference} disabled={disabled} />
         </div>
-        <div className="flex gap-2 md:col-span-2 md:self-end">
+        <div className="flex gap-2 self-end sm:col-span-2 lg:col-span-4">
           <Button
             type="submit"
             variant="outline"

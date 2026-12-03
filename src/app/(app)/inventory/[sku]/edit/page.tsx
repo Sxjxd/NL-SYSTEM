@@ -73,7 +73,7 @@ export default async function EditSkuPage({
         <div>
           <PageTitle>Edit SKU</PageTitle>
           <PageDescription>
-            {showCost ? "Update catalog details and current target/cost fields." : "Photos, sizes, and the sell price."}
+            {showCost ? "Update catalog details, the sell price, and cost." : "Photos, sizes, status, and the sell price."}
           </PageDescription>
         </div>
         <PageActions>
@@ -105,6 +105,7 @@ export default async function EditSkuPage({
                 brand: variant.product.brand,
                 category: variant.product.category,
                 modelName: variant.product.modelName,
+                status: variant.product.status,
               },
             }}
             brands={brands}

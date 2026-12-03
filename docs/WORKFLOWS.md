@@ -16,7 +16,7 @@ Fields:
 - Category
 - Product model
 - Color / variant
-- Target price
+- Sell price
 
 Brand/category use dropdowns with `+ Add new...` via `CategoryBrandFields.tsx`. Errors show inline; success uses a toast.
 
@@ -26,7 +26,7 @@ Route: `src/app/(app)/inventory/[sku]/edit/page.tsx`
 
 Allows editing active SKU details:
 
-- Brand, category, product model, size, color, target price
+- Brand, category, product model, size, color, sell price, Active/Draft status
 - Latest StockIn unit cost and extra cost
 - Stock-in history panel for that SKU
 

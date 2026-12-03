@@ -115,7 +115,7 @@ export function CreateSkuForm({
       </div>
 
       <div>
-        <Label>Target price (LKR)</Label>
+        <Label>Sell price (LKR)</Label>
         <Input name="targetPrice" type="number" placeholder="e.g. 22000" />
       </div>
 

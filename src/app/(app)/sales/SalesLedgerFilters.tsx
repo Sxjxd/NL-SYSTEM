@@ -101,7 +101,7 @@ export function SalesLedgerFilters({
 
         {/* Row 1: search + dates */}
         <div className="flex flex-wrap items-end gap-2">
-          <div className="min-w-0 flex-1" style={{ minWidth: "160px", maxWidth: "260px" }}>
+          <div className="min-w-[15rem] flex-1 basis-[15rem] max-w-sm">
             <Label className="text-[11px]">Search</Label>
             <Input
               name="q"
@@ -132,12 +132,12 @@ export function SalesLedgerFilters({
 
         {/* Row 2: dimension filters + actions */}
         <div className="flex flex-wrap items-end gap-2">
-          <div className="w-40">
+          <div className="min-w-[15rem] flex-1 basis-[15rem]">
             <Label className="text-[11px]">Customer</Label>
             <Select
               name="customer"
               defaultValue={values.customer ?? ""}
-              className="h-8 text-sm"
+              className="h-8 w-full text-sm"
             >
               <option value="">All customers</option>
               {customers.map((c) => (
@@ -147,12 +147,12 @@ export function SalesLedgerFilters({
               ))}
             </Select>
           </div>
-          <div className="w-32">
+          <div className="min-w-[15rem] flex-1 basis-[15rem]">
             <Label className="text-[11px]">Brand</Label>
             <Select
               name="brand"
               defaultValue={values.brand ?? ""}
-              className="h-8 text-sm"
+              className="h-8 w-full text-sm"
             >
               <option value="">All brands</option>
               {brands.map((b) => (
@@ -162,12 +162,12 @@ export function SalesLedgerFilters({
               ))}
             </Select>
           </div>
-          <div className="w-36">
+          <div className="min-w-[15rem] flex-1 basis-[15rem]">
             <Label className="text-[11px]">Category</Label>
             <Select
               name="category"
               defaultValue={values.category ?? ""}
-              className="h-8 text-sm"
+              className="h-8 w-full text-sm"
             >
               <option value="">All categories</option>
               {categories.map((c) => (
@@ -177,12 +177,12 @@ export function SalesLedgerFilters({
               ))}
             </Select>
           </div>
-          <div className="w-36">
+          <div className="min-w-[15rem] flex-1 basis-[15rem]">
             <Label className="text-[11px]">Payment method</Label>
             <Select
               name="payMethod"
               defaultValue={values.payMethod ?? "all"}
-              className="h-8 text-sm"
+              className="h-8 w-full text-sm"
             >
               <option value="all">Any method</option>
               {paymentMethodOptions.map((option) => (

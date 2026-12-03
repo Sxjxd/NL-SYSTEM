@@ -120,8 +120,8 @@ export function InvoiceEditForm({
       ) : null}
 
       <FormSection title="Customer and invoice">
-      <div className="grid gap-3 md:grid-cols-6">
-        <div className="md:col-span-1">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
           <Label>Date</Label>
           <Input
             name="date"
@@ -146,7 +146,7 @@ export function InvoiceEditForm({
           disabled={disabled}
           gridCols={6}
         />
-        <div className="md:col-span-1">
+        <div>
           <Label>Shipping</Label>
           <Input
             name="shippingCharge"
@@ -158,11 +158,11 @@ export function InvoiceEditForm({
             disabled={disabled}
           />
         </div>
-        <div className="md:col-span-2">
+        <div>
           <Label>Discount code</Label>
           <Input name="discountCode" maxLength={40} defaultValue={invoice.discountCode ?? ""} placeholder="Optional" disabled={disabled} />
         </div>
-        <div className="md:col-span-1">
+        <div>
           <Label>Discount</Label>
           <Input
             name="discountAmount"
@@ -174,13 +174,13 @@ export function InvoiceEditForm({
             disabled={disabled}
           />
         </div>
-        <div className="md:col-span-1">
+        <div>
           <Label>Balance</Label>
           <div className="flex h-10 items-center rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm font-semibold">
             {formatLkr(totals.balance)}
           </div>
         </div>
-        <div className="md:col-span-2">
+        <div>
           <Label>Where the sale came from</Label>
           <Select name="salesChannel" defaultValue={invoice.salesChannel} disabled={disabled}>
             <option value="">Not recorded</option>
@@ -191,7 +191,7 @@ export function InvoiceEditForm({
             ))}
           </Select>
         </div>
-        <div className="md:col-span-2">
+        <div>
           <Label>Invoice payment option</Label>
           <Select
             name="preferredPaymentMethod"
@@ -205,7 +205,7 @@ export function InvoiceEditForm({
             ))}
           </Select>
         </div>
-        <div className="md:col-span-3">
+        <div className="sm:col-span-2">
           <Label>Notes</Label>
           <Textarea
             name="notes"
@@ -218,10 +218,7 @@ export function InvoiceEditForm({
       </FormSection>
 
       <FormSection title="Invoice items">
-        <div className="mb-2 flex items-center justify-between">
-          <div className="text-xs font-medium uppercase tracking-wide text-zinc-500">
-            Invoice items
-          </div>
+        <div className="mb-2 flex items-center justify-end">
           <Button
             type="button"
             variant="secondary"
@@ -244,7 +241,7 @@ export function InvoiceEditForm({
         </div>
 
         <div className="overflow-auto rounded-xl border border-zinc-200">
-          <table className="min-w-full text-sm">
+          <table className="w-full min-w-[36rem] text-sm">
             <thead className="bg-zinc-50 text-left text-[11px] uppercase tracking-wide text-zinc-500">
               <tr>
                 <th className="px-4 py-2">SKU</th>
@@ -284,7 +281,7 @@ export function InvoiceEditForm({
                   <td className="px-4 py-2 text-right tabular-nums">
                     {skus.find((sku) => sku.sku === item.sku)?.stock ?? 0}
                   </td>
-                  <td className="px-4 py-2 text-right">
+                  <td className="min-w-[6.5rem] px-4 py-2 text-right whitespace-nowrap">
                     <Input
                       value={item.qty}
                       onChange={(e) =>
@@ -297,11 +294,11 @@ export function InvoiceEditForm({
                       type="number"
                       min={1}
                       step={1}
-                      className="h-9 text-right"
+                      className="h-9 w-[6.5rem] min-w-[6.5rem] text-right"
                       disabled={disabled}
                     />
                   </td>
-                  <td className="px-4 py-2 text-right">
+                  <td className="min-w-[7rem] px-4 py-2 text-right whitespace-nowrap">
                     <Input
                       value={item.unitPrice}
                       onChange={(e) =>
@@ -316,7 +313,7 @@ export function InvoiceEditForm({
                       type="number"
                       min={0}
                       step={1}
-                      className="h-9 text-right"
+                      className="h-9 w-[7rem] min-w-[7rem] text-right"
                       disabled={disabled}
                     />
                   </td>
@@ -341,15 +338,15 @@ export function InvoiceEditForm({
         </div>
       </FormSection>
 
-      <FormFooter>
-        <div className="grid gap-1 text-sm text-zinc-600">
-          <div>Items: <span className="font-semibold text-zinc-950">{formatLkr(totals.itemsTotal)}</span></div>
-          <div>Shipping: <span className="font-semibold text-zinc-950">{formatLkr(shippingCharge)}</span></div>
-          <div>Discount: <span className="font-semibold text-zinc-950">{formatLkr(-discountAmount)}</span></div>
-          <div>Grand total: <span className="font-semibold text-zinc-950">{formatLkr(totals.grandTotal)}</span></div>
-          <div>Paid: <span className="font-semibold text-zinc-950">{formatLkr(paid)}</span></div>
+      <FormFooter className="static">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-zinc-600">
+          <span>Items <span className="font-semibold text-zinc-950">{formatLkr(totals.itemsTotal)}</span></span>
+          <span>Shipping <span className="font-semibold text-zinc-950">{formatLkr(shippingCharge)}</span></span>
+          <span>Discount <span className="font-semibold text-zinc-950">{formatLkr(-discountAmount)}</span></span>
+          <span>Grand total <span className="font-semibold text-zinc-950">{formatLkr(totals.grandTotal)}</span></span>
+          <span>Paid <span className="font-semibold text-zinc-950">{formatLkr(paid)}</span></span>
         </div>
-        <Button type="submit" disabled={pending || disabled}>
+        <Button type="submit" disabled={pending || disabled} className="shrink-0">
           {pending ? "Saving..." : "Save invoice"}
         </Button>
       </FormFooter>
