@@ -58,10 +58,21 @@ function createClient() {
 
           if (scoped.kind === "upsert") {
             const where = lookupWhere(scoped.args.where);
-            const existing = await delegateFor(model).findFirst({
-              where,
-              select: { businessId: true },
-            });
+            let existing: OwnedRow | null;
+            try {
+              existing = await delegateFor(model).findFirst({
+                where,
+                select: { businessId: true },
+              });
+            } catch (error) {
+              console.error("[tenant.upsert]", {
+                model,
+                operation,
+                where,
+                error: error instanceof Error ? error.message : String(error),
+              });
+              throw error;
+            }
             if (existing && existing.businessId !== businessId) {
               throw new Error("Record not found.");
             }

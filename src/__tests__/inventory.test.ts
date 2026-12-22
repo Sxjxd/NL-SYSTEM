@@ -135,6 +135,23 @@ describe("computeInventoryRow", () => {
     expect(row.stockValue).toBe(0);
   });
 
+  it("uses ledger movements for on-hand when they are present", () => {
+    const row = computeInventoryRow(
+      makeVariant({
+        stockIns: [stockIn(10, 5000)],
+        movements: [
+          { qtyDelta: 10, reservedDelta: 0 },
+          { qtyDelta: 0, reservedDelta: 2 },
+          { qtyDelta: -1, reservedDelta: 0 },
+        ],
+      }),
+    );
+    expect(row.currentStock).toBe(9);
+    expect(row.onHand).toBe(9);
+    expect(row.reserved).toBe(2);
+    expect(row.available).toBe(9);
+  });
+
   it("only counts ISSUED sales toward soldQty", () => {
     const row = computeInventoryRow(
       makeVariant({

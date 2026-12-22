@@ -14,6 +14,7 @@ import { safeInt } from "@/lib/forms";
 import { cn } from "@/lib/cn";
 import { paymentMethodOptions } from "@/lib/payment-methods";
 import { salesChannelLabels } from "@/lib/sales-channel";
+import { colomboDay } from "@/lib/periods";
 import { Plus, Trash2, PackageSearch } from "lucide-react";
 import { toast } from "sonner";
 import { createSale, type SaleActionState } from "./actions";
@@ -45,11 +46,9 @@ export function NewSaleForm({
 }) {
   const [preOrder, setPreOrder] = useState(false);
   const activeSkus = preOrder ? allSkus : skus;
-  const firstSku = activeSkus[0];
+  const emptyItem = (): Item => ({ sku: "", qty: 1, unitPrice: 0 });
 
-  const [items, setItems] = useState<Item[]>([
-    { sku: firstSku?.sku ?? "", qty: 1, unitPrice: firstSku?.targetPrice ?? 0 },
-  ]);
+  const [items, setItems] = useState<Item[]>([emptyItem()]);
   const [shippingCharge, setShippingCharge] = useState(0);
   const [discountAmount, setDiscountAmount] = useState(0);
   const [customerId, setCustomerId] = useState("");
@@ -59,8 +58,7 @@ export function NewSaleForm({
   const [customerAddress, setCustomerAddress] = useState("");
 
   const resetForm = useCallback(() => {
-    const first = (preOrder ? allSkus : skus)[0];
-    setItems([{ sku: first?.sku ?? "", qty: 1, unitPrice: first?.targetPrice ?? 0 }]);
+    setItems([emptyItem()]);
     setShippingCharge(0);
     setDiscountAmount(0);
     setCustomerId("");
@@ -69,7 +67,7 @@ export function NewSaleForm({
     setCustomerInstagram("");
     setCustomerAddress("");
     setPreOrder(false);
-  }, [preOrder, allSkus, skus]);
+  }, []);
 
   const [state, formAction, pending] = useActionState(
     async (prevState: SaleActionState, formData: FormData) => {
@@ -77,6 +75,13 @@ export function NewSaleForm({
       if (result.ok) {
         toast.success("Invoice created");
         resetForm();
+      } else if (result.error) {
+        console.error("[createSale]", {
+          error: result.error,
+          preOrder,
+          customerName,
+          items,
+        });
       }
       return result;
     },
@@ -185,7 +190,7 @@ export function NewSaleForm({
               <Input
                 name="date"
                 type="date"
-                defaultValue={new Date().toISOString().slice(0, 10)}
+                defaultValue={colomboDay(new Date())}
                 required
               />
             </div>
@@ -217,22 +222,104 @@ export function NewSaleForm({
               variant="ghost"
               size="sm"
               disabled={activeSkus.length === 0}
-              onClick={() =>
-                setItems((prev) => [
-                  ...prev,
-                  {
-                    sku: firstSku?.sku ?? "",
-                    qty: 1,
-                    unitPrice: firstSku?.targetPrice ?? 0,
-                  },
-                ])
-              }
+              onClick={() => setItems((prev) => [...prev, emptyItem()])}
             >
               <Plus className="mr-1.5 h-3.5 w-3.5" />
               Add row
             </Button>
           </div>
-          <table className="min-w-full text-sm">
+          <div className="space-y-3 p-3 md:hidden">
+            {items.map((it, idx) => {
+              const stock = (preOrder ? allSkus : skus).find((s) => s.sku === it.sku)?.stock ?? 0;
+              const oversold = !preOrder && Boolean(it.sku.trim()) && it.qty > stock;
+              return (
+                <div
+                  key={idx}
+                  className={cn(
+                    "space-y-2 rounded-lg border border-zinc-200 p-3",
+                    oversold ? "border-amber-200 bg-amber-50/70" : "bg-white",
+                  )}
+                >
+                  <Combobox
+                    options={skuOptions}
+                    value={it.sku}
+                    onValueChange={(value) =>
+                      setItems((prev) =>
+                        prev.map((p, i) => {
+                          if (i !== idx) return p;
+                          const selected = activeSkus.find((s) => s.sku === value);
+                          return {
+                            ...p,
+                            sku: value,
+                            unitPrice: selected?.targetPrice ?? p.unitPrice,
+                          };
+                        }),
+                      )
+                    }
+                    placeholder="Select SKU"
+                    searchPlaceholder="Search SKU, brand, model..."
+                    emptyText="No matching SKU found."
+                    className="h-9"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <Label className="text-[11px]">Qty</Label>
+                      <Input
+                        value={it.qty}
+                        onChange={(e) =>
+                          setItems((prev) =>
+                            prev.map((p, i) =>
+                              i === idx ? { ...p, qty: safeInt(e.target.value, 1) } : p,
+                            ),
+                          )
+                        }
+                        type="number"
+                        min={1}
+                        step={1}
+                        className={`h-9 text-right ${oversold ? "border-amber-300 bg-amber-50" : ""}`}
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-[11px]">Unit price</Label>
+                      <Input
+                        value={it.unitPrice}
+                        onChange={(e) =>
+                          setItems((prev) =>
+                            prev.map((p, i) =>
+                              i === idx ? { ...p, unitPrice: safeInt(e.target.value, 0) } : p,
+                            ),
+                          )
+                        }
+                        type="number"
+                        min={0}
+                        step={1}
+                        className="h-9 text-right"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-zinc-600">
+                    <span className={stock === 0 ? "text-red-500" : ""}>
+                      Stock {stock}
+                    </span>
+                    <span className="font-medium text-zinc-950">
+                      {formatLkr((it.qty || 0) * (it.unitPrice || 0))}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={items.length === 1}
+                      onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-500 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-30"
+                      title="Remove row"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="hidden overflow-x-auto md:block">
+          <table className="min-w-[40rem] w-full text-sm">
             <thead className="text-[11px] uppercase tracking-wide text-zinc-500">
               <tr>
                 <th className="px-3 py-2 text-left font-medium">SKU</th>
@@ -249,8 +336,8 @@ export function NewSaleForm({
             </thead>
             <tbody className="divide-y divide-zinc-100">
               {items.map((it, idx) => {
-                const stock = skus.find((s) => s.sku === it.sku)?.stock ?? 0;
-                const oversold = it.sku.trim() && it.qty > stock;
+                const stock = (preOrder ? allSkus : skus).find((s) => s.sku === it.sku)?.stock ?? 0;
+                const oversold = !preOrder && Boolean(it.sku.trim()) && it.qty > stock;
                 return (
                 <tr
                   key={idx}
@@ -347,6 +434,7 @@ export function NewSaleForm({
               })}
             </tbody>
           </table>
+          </div>
         </div>
         </FormSection>
 
@@ -426,7 +514,7 @@ export function NewSaleForm({
             </div>
             <Button
               type="submit"
-              disabled={pending || activeSkus.length === 0}
+              disabled={pending || activeSkus.length === 0 || cleanedItems.length === 0}
               className={cn(
                 "w-full md:w-auto",
                 preOrder && "bg-blue-600 hover:bg-blue-700",

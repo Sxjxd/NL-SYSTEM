@@ -324,6 +324,14 @@ export async function createSale(
       error: toActionError(
         error,
         "Could not create invoice. Please check the sale details.",
+        {
+          action: "createSale",
+          preOrder: formData.get("preOrder") === "true",
+          customerName: v.customerName,
+          skus: v.items.map((item) => item.sku),
+          discountAmount,
+          paymentAmount: v.paymentAmount ?? null,
+        },
       ),
     };
   }

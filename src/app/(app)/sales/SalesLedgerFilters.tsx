@@ -36,7 +36,7 @@ const STATUS_PILLS = [
   { value: "all", label: "All" },
   { value: "paid", label: "Paid" },
   { value: "pending", label: "Pending" },
-  { value: "ISSUED", label: "Issued" },
+  { value: "ISSUED", label: "All issued" },
   { value: "RETURNED", label: "Returned" },
   { value: "CANCELLED", label: "Void" },
 ] as const;

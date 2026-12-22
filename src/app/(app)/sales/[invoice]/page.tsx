@@ -2,7 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { requireCapability } from "@/lib/access";
 import { canViewProfit } from "@/lib/permissions";
-import { currentStock } from "@/lib/inventory";
+import { stockPosition } from "@/lib/stock-ledger";
 import {
   invoiceDetailInclude,
   invoiceStatsFromRecord,
@@ -74,9 +74,7 @@ export default async function InvoiceDetailPage({
       },
       include: {
         product: true,
-        stockIns: true,
-        adjustments: true,
-        invoiceItems: { include: { invoice: { select: { status: true } } } },
+        movements: { select: { qtyDelta: true, reservedDelta: true } },
       },
       orderBy: { sku: "asc" },
     }),
@@ -93,7 +91,7 @@ export default async function InvoiceDetailPage({
   ]);
 
   const currentIssuedQty = new Map<string, number>();
-  if (inv.status === "ISSUED") {
+  if (inv.status === "ISSUED" && !inv.isPreOrder) {
     for (const item of inv.items) {
       currentIssuedQty.set(
         item.variant.sku,
@@ -109,7 +107,7 @@ export default async function InvoiceDetailPage({
     } / ${variant.sizeLabel}${variant.color ? ` / ${variant.color}` : ""}`,
     targetPrice: variant.targetPrice,
     stock:
-      currentStock(variant) + (currentIssuedQty.get(variant.sku) ?? 0),
+      stockPosition(variant.movements).onHand + (currentIssuedQty.get(variant.sku) ?? 0),
   }));
 
   const lineItems = inv.items.map((item) => {
@@ -291,6 +289,7 @@ export default async function InvoiceDetailPage({
           revenue: stats.revenue,
           gp: showProfit ? stats.gp : null,
           margin: showProfit ? stats.margin : null,
+          missingCost: inv.items.some((item) => item.unitCostAtSale === 0),
           balance: stats.balance,
           paid: stats.paid,
           refunded: stats.refunded,

@@ -6,6 +6,7 @@ import { customerContact } from "@/lib/customer-identity";
 import { stockPosition } from "@/lib/stock-ledger";
 import { invoiceStatsFromRecord, salesLedgerInclude } from "@/lib/invoice-queries";
 import { variantStockInclude } from "@/lib/inventory-queries";
+import { colomboDay } from "@/lib/periods";
 import {
   buildSalesInvoiceWhere,
   filterInvoicesByDerivedStatus,
@@ -26,16 +27,7 @@ import {
   PageHeader,
   PageTitle,
 } from "@/components/ui/page";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Ban, MoreHorizontal, Pencil, Printer } from "lucide-react";
-import { voidInvoice } from "./[invoice]/actions";
-import { ConfirmActionForm } from "@/components/ui/confirm-action";
+import { InvoiceRowActions } from "./InvoiceRowActions";
 import { cn } from "@/lib/cn";
 
 export const dynamic = "force-dynamic";
@@ -221,8 +213,49 @@ export default async function SalesPage({
           categories={categories}
         />
 
+        <div className="divide-y divide-zinc-100 md:hidden">
+          {invoices.length === 0 ? (
+            <p className="px-4 py-10 text-sm text-zinc-400">No invoices match these filters.</p>
+          ) : (
+            invoices.map((inv) => {
+              const stats = invoiceStatsFromRecord(inv);
+              const slug = encodeURIComponent(inv.invoiceNo.replace("#", ""));
+              return (
+                <Link
+                  key={inv.id}
+                  prefetch={false}
+                  href={`/sales/${slug}`}
+                  className={cn(
+                    "flex items-start justify-between gap-3 px-4 py-3",
+                    inv.status === "CANCELLED" ? "opacity-50" : "",
+                  )}
+                >
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-zinc-900">{inv.invoiceNo}</span>
+                    <span className="block truncate text-xs text-zinc-500">
+                      {inv.customer?.name ?? "No customer"} · {colomboDay(inv.issuedDate)}
+                    </span>
+                    <span className="mt-1 flex flex-wrap items-center gap-1">
+                      <Badge tone={stats.tone}>{stats.statusLabel}</Badge>
+                      {inv.isPreOrder ? <Badge tone="info">Pre-order</Badge> : null}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right text-sm tabular-nums">
+                    <span className="block font-medium">{formatLkr(stats.revenue)}</span>
+                    {stats.balance > 0 ? (
+                      <span className="block text-xs font-medium text-amber-700">
+                        {formatLkr(stats.balance)} due
+                      </span>
+                    ) : null}
+                  </span>
+                </Link>
+              );
+            })
+          )}
+        </div>
+
         {/* Table */}
-        <div className="overflow-auto">
+        <div className="hidden overflow-auto md:block">
           <Table>
             <THead>
               <tr>
@@ -277,7 +310,7 @@ export default async function SalesPage({
                   return (
                     <tr key={inv.id} className={rowClass}>
                       <TD className="whitespace-nowrap text-zinc-500 text-xs">
-                        {inv.issuedDate.toISOString().slice(0, 10)}
+                        {colomboDay(inv.issuedDate)}
                       </TD>
                       <TD className="whitespace-nowrap">
                         <Link
@@ -316,7 +349,7 @@ export default async function SalesPage({
                         <div className="flex flex-wrap items-center gap-1">
                           <Badge tone={stats.tone}>{stats.statusLabel}</Badge>
                           {inv.isPreOrder ? (
-                            <Badge tone="info">Pre-order</Badge>
+                            <Badge tone="info" className="whitespace-nowrap">Pre-order</Badge>
                           ) : null}
                         </div>
                       </TD>
@@ -355,56 +388,16 @@ export default async function SalesPage({
                         </TD>
                       ) : null}
                       <TD align="right">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              variant="outline"
-                              size="icon"
-                              title="Actions"
-                              className="h-7 w-7"
-                            >
-                              <MoreHorizontal className="h-3.5 w-3.5" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem asChild>
-                              <Link prefetch={false} href={`/sales/${slug}`}>
-                                <Pencil className="h-4 w-4 text-zinc-400" />
-                                Manage invoice
-                              </Link>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem asChild>
-                              <Link prefetch={false} href={`/invoices/${slug}/print`}>
-                                <Printer className="h-4 w-4 text-zinc-400" />
-                                Print / PDF
-                              </Link>
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <ConfirmActionForm
-                              action={voidInvoice}
-                              fields={{ invoiceNo: inv.invoiceNo }}
-                              title={`Void ${inv.invoiceNo}?`}
-                              description={
-                                stats.paid > stats.refunded
-                                  ? `This invoice still has ${formatLkr(stats.paid - stats.refunded)} collected. Record a refund on the Returns tab before voiding, or cancel will be blocked.`
-                                  : "This keeps the invoice number and history, releases stock, and removes this sale from revenue."
-                              }
-                              confirmLabel="Confirm void"
-                              successMessage="Invoice voided"
-                              disabled={inv.status === "CANCELLED"}
-                              trigger={
-                                <button
-                                  type="button"
-                                  disabled={inv.status === "CANCELLED"}
-                                  className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm text-red-700 outline-none hover:bg-zinc-100 disabled:pointer-events-none disabled:text-zinc-400"
-                                >
-                                  <Ban className="h-4 w-4" />
-                                  Void invoice
-                                </button>
-                              }
-                            />
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                        <InvoiceRowActions
+                          invoiceNo={inv.invoiceNo}
+                          slug={slug}
+                          cancelled={inv.status === "CANCELLED"}
+                          collected={
+                            stats.paid > stats.refunded
+                              ? formatLkr(stats.paid - stats.refunded)
+                              : null
+                          }
+                        />
                       </TD>
                     </tr>
                   );

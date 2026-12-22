@@ -30,6 +30,7 @@ export function InvoiceDetailTabs({
     revenue: number;
     gp: number | null;
     margin: number | null;
+    missingCost?: boolean;
     balance: number;
     paid: number;
     refunded: number;
@@ -79,7 +80,9 @@ export function InvoiceDetailTabs({
               </div>
               {showProfit && stats.gp != null && stats.margin != null ? (
                 <div className="mt-0.5 text-xs text-zinc-400">
-                  GP {formatLkr(stats.gp)} · {formatPct(stats.margin)}
+                  {stats.missingCost
+                    ? "Cost missing on one or more lines"
+                    : `GP ${formatLkr(stats.gp)} · ${formatPct(stats.margin)}`}
                 </div>
               ) : null}
             </CardContent>
@@ -151,13 +154,19 @@ export function InvoiceDetailTabs({
                 <div
                   className={cn(
                     "mt-1.5 text-lg font-semibold tabular-nums",
-                    stats.gp < 0 ? "text-red-600" : "text-zinc-950",
+                    stats.missingCost
+                      ? "text-amber-800"
+                      : stats.gp < 0
+                        ? "text-red-600"
+                        : "text-zinc-950",
                   )}
                 >
-                  {formatLkr(stats.gp)}
+                  {stats.missingCost ? "Cost missing" : formatLkr(stats.gp)}
                 </div>
                 <div className="mt-0.5 text-xs text-zinc-400">
-                  {formatPct(stats.margin)} margin
+                  {stats.missingCost
+                    ? "Add a purchase cost before trusting margin"
+                    : `${formatPct(stats.margin)} margin`}
                 </div>
               </CardContent>
             </Card>

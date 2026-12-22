@@ -24,7 +24,13 @@ export async function buildExportCsv(dataset: ExportDataset) {
   switch (dataset) {
     case "variants": {
       const variants = await prisma.variant.findMany({
-        include: { product: true, stockIns: true, adjustments: true, invoiceItems: { include: { invoice: { select: { status: true } } } } },
+        include: {
+          product: true,
+          stockIns: true,
+          adjustments: true,
+          invoiceItems: { include: { invoice: { select: { status: true } } } },
+          movements: { select: { qtyDelta: true, reservedDelta: true } },
+        },
         orderBy: { sku: "asc" },
       });
       const headers = [

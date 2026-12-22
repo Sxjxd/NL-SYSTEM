@@ -27,6 +27,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { NavigationProgress } from "@/components/NavigationProgress";
@@ -187,13 +188,30 @@ export function AppShell({
                       type="button"
                       variant="outline"
                       size="icon"
-                      className="md:hidden"
+                      className="h-10 w-10 md:hidden"
+                      suppressHydrationWarning
                     >
                       <Menu className="h-4 w-4" />
                       <span className="sr-only">Open navigation</span>
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-56">
+                  <DropdownMenuContent align="start" className="max-h-[min(32rem,80vh)] w-64 overflow-y-auto">
+                    {visibleQuick.length > 0 ? (
+                      <>
+                        {visibleQuick.map((action) => {
+                          const Icon = action.icon;
+                          return (
+                            <DropdownMenuItem key={action.href} asChild>
+                              <Link prefetch={false} href={action.href}>
+                                <Icon className="h-4 w-4 text-zinc-400" />
+                                {action.label}
+                              </Link>
+                            </DropdownMenuItem>
+                          );
+                        })}
+                        <DropdownMenuSeparator />
+                      </>
+                    ) : null}
                     {visibleNav.map((item) => {
                       const Icon = item.icon;
                       return (
@@ -205,6 +223,13 @@ export function AppShell({
                         </DropdownMenuItem>
                       );
                     })}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem asChild>
+                      <a href="/api/auth/logout">
+                        <LogOut className="h-4 w-4 text-zinc-400" />
+                        Sign out
+                      </a>
+                    </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
                 <div className="flex min-w-0 items-center gap-2 text-xs text-zinc-500">
