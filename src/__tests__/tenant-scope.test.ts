@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { scopeTenantArgs } from "@/lib/tenant-scope";
+import { lookupWhere, scopeTenantArgs } from "@/lib/tenant-scope";
 
 describe("scopeTenantArgs", () => {
   it("AND-s the business onto list filters so OR search cannot escape it", () => {
@@ -39,5 +39,19 @@ describe("scopeTenantArgs", () => {
     );
     expect(scoped.kind).toBe("upsert");
     expect(scoped.args.create).toEqual({ name: "Walk-in", businessId: "biz_nitro_labs" });
+  });
+});
+
+describe("lookupWhere", () => {
+  it("flattens a compound unique key so findFirst can read it", () => {
+    expect(
+      lookupWhere({
+        businessId_key: { businessId: "biz_nitro_labs", key: "invoice:26" },
+      }),
+    ).toEqual({ businessId: "biz_nitro_labs", key: "invoice:26" });
+  });
+
+  it("leaves a normal id filter unchanged", () => {
+    expect(lookupWhere({ id: "inv_1" })).toEqual({ id: "inv_1" });
   });
 });

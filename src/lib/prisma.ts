@@ -1,5 +1,5 @@
 import { PrismaClient } from "@prisma/client";
-import { ownershipCheckOperations, scopeTenantArgs } from "@/lib/tenant-scope";
+import { lookupWhere, ownershipCheckOperations, scopeTenantArgs } from "@/lib/tenant-scope";
 import { TENANT_DELEGATE, currentBusinessSlug, isTenantModel } from "@/lib/tenant";
 
 const globalForPrisma = globalThis as unknown as {
@@ -57,7 +57,7 @@ function createClient() {
           const run = query as (nextArgs: unknown) => Promise<unknown>;
 
           if (scoped.kind === "upsert") {
-            const where = scoped.args.where ?? {};
+            const where = lookupWhere(scoped.args.where);
             const existing = await delegateFor(model).findFirst({
               where,
               select: { businessId: true },
@@ -69,8 +69,9 @@ function createClient() {
           }
 
           if (ownershipCheckOperations(operation)) {
-            const where =
-              (args as { where?: Record<string, unknown> }).where ?? {};
+            const where = lookupWhere(
+              (args as { where?: Record<string, unknown> }).where,
+            );
             const existing = await delegateFor(model).findFirst({
               where,
               select: { businessId: true },
