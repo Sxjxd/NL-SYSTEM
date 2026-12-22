@@ -64,6 +64,22 @@ export function ownershipCheckOperations(operation: string) {
   );
 }
 
+/**
+ * Prisma `upsert` / `findUnique` accept compound keys such as
+ * `{ businessId_key: { businessId, key } }`. `findFirst` does not.
+ * Flatten those keys before the tenant ownership lookup.
+ */
+export function lookupWhere(where: Record<string, unknown> | undefined) {
+  if (!where) return {};
+  const entries = Object.entries(where);
+  if (entries.length !== 1) return where;
+  const [key, value] = entries[0]!;
+  if (!key.includes("_") || !value || typeof value !== "object" || Array.isArray(value)) {
+    return where;
+  }
+  return value as Record<string, unknown>;
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   return value as Record<string, unknown>;
