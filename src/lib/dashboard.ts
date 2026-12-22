@@ -1,3 +1,52 @@
+import { addCalendarDays, colomboDay, colomboMidnight } from "@/lib/periods";
+
+export type PeriodBounds = {
+  start: Date;
+  end: Date;
+};
+
+function pad(value: number) {
+  return String(value).padStart(2, "0");
+}
+
+function nextMonthStart(yyyyMm: string) {
+  const [year, month] = yyyyMm.split("-").map(Number);
+  if (month === 12) return `${year + 1}-01-01`;
+  return `${year}-${pad(month + 1)}-01`;
+}
+
+/** Inclusive Colombo calendar-month window. */
+export function monthBounds(yyyyMm: string): PeriodBounds {
+  const startDay = `${yyyyMm}-01`;
+  return {
+    start: colomboMidnight(startDay),
+    end: new Date(colomboMidnight(nextMonthStart(yyyyMm)).getTime() - 1),
+  };
+}
+
+export function previousMonth(yyyyMm: string) {
+  const [year, month] = yyyyMm.split("-").map(Number);
+  if (month === 1) return `${year - 1}-12`;
+  return `${year}-${pad(month - 1)}`;
+}
+
+/** Inclusive Colombo day window. Swaps the dates when From is after To. */
+export function inclusiveDayBounds(startDay: string, endDay: string) {
+  const ordered =
+    startDay <= endDay
+      ? { startDay, endDay }
+      : { startDay: endDay, endDay: startDay };
+  return {
+    ...ordered,
+    start: colomboMidnight(ordered.startDay),
+    end: new Date(colomboMidnight(addCalendarDays(ordered.endDay, 1)).getTime() - 1),
+  };
+}
+
+export function defaultDashboardMonth(now: Date) {
+  return colomboDay(now).slice(0, 7);
+}
+
 /** The immediately preceding window of the same length as [start, end]. */
 export function priorPeriodBounds(start: Date, end: Date) {
   const periodMs = end.getTime() - start.getTime();

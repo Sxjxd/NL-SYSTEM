@@ -8,6 +8,7 @@ import { ActionStateBanner, FormFooter, FormSection } from "@/components/ui/form
 import { Input, Label } from "@/components/ui/input";
 import { formatLkr } from "@/lib/format";
 import { safeInt } from "@/lib/forms";
+import { colomboDay } from "@/lib/periods";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { receivePurchase } from "../actions";
@@ -157,7 +158,7 @@ export function ReceivePurchaseForm({
           <Input
             name="receivedDate"
             type="date"
-            defaultValue={new Date().toISOString().slice(0, 10)}
+            defaultValue={colomboDay(new Date())}
             required
           />
         </div>

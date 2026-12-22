@@ -5,31 +5,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Page, PageActions, PageDescription, PageHeader, PageTitle } from "@/components/ui/page";
 import { Table, TBody, THead, TD, TH } from "@/components/ui/table";
 import { StockAdjustForm } from "./StockAdjustForm";
+import { stockPosition } from "@/lib/stock-ledger";
 
 export const dynamic = "force-dynamic";
-
-function currentStock(variant: {
-  stockIns: { qty: number }[];
-  adjustments: { qtyDelta: number }[];
-  invoiceItems: { qty: number; invoice: { status: string } }[];
-}) {
-  const received = variant.stockIns.reduce((sum, stock) => sum + stock.qty, 0);
-  const adjusted = variant.adjustments.reduce((sum, adj) => sum + adj.qtyDelta, 0);
-  const sold = variant.invoiceItems.reduce(
-    (sum, item) => sum + (item.invoice.status === "ISSUED" ? item.qty : 0),
-    0,
-  );
-  return received + adjusted - sold;
-}
 
 export default async function AdjustStockPage() {
   const variants = await prisma.variant.findMany({
     where: { active: true },
     include: {
       product: true,
-      stockIns: { select: { qty: true } },
-      adjustments: { select: { qtyDelta: true } },
-      invoiceItems: { include: { invoice: { select: { status: true } } } },
+      movements: { select: { qtyDelta: true, reservedDelta: true } },
     },
     orderBy: { sku: "asc" },
   });
@@ -64,7 +49,7 @@ export default async function AdjustStockPage() {
             variants={variants.map((variant) => ({
               sku: variant.sku,
               label: `${variant.sku} — ${variant.product.brand} / ${variant.product.modelName} / ${variant.sizeLabel}${variant.color ? ` / ${variant.color}` : ""}`,
-              stock: currentStock(variant),
+              stock: stockPosition(variant.movements).onHand,
             }))}
           />
         </CardContent>

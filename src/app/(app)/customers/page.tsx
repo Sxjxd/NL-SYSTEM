@@ -93,21 +93,54 @@ export default async function CustomersPage({
       </PageHeader>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="flex-col items-stretch sm:flex-row sm:items-center">
           <CardTitle>Customer list</CardTitle>
-          <form className="flex gap-2">
+          <form className="flex w-full min-w-0 gap-2 sm:w-auto">
             <Input
               name="q"
               defaultValue={q}
               placeholder="Search name, phone, or Instagram"
-              className="w-72"
+              className="min-w-0 flex-1 sm:w-72 sm:flex-none"
             />
             <Button type="submit" size="sm">
               Search
             </Button>
           </form>
         </CardHeader>
-        <div className="overflow-auto">
+        <div className="divide-y divide-zinc-100 md:hidden">
+          {rows.length === 0 ? (
+            <p className="px-4 py-6 text-sm text-zinc-500">
+              {customers.length === 0
+                ? "No customers yet. They are created when you record a sale."
+                : "No customers match your search."}
+            </p>
+          ) : (
+            rows.map((row) => (
+              <Link
+                key={row.id}
+                prefetch={false}
+                href={`/customers/${row.id}`}
+                className="flex items-start justify-between gap-3 px-4 py-3"
+              >
+                <span className="min-w-0">
+                  <span className="block font-medium text-zinc-950">{row.name}</span>
+                  <span className="block truncate text-xs text-zinc-500">
+                    {customerContact(row) || row.phone || "No contact saved"}
+                  </span>
+                  <span className="mt-1 block text-xs text-zinc-500">
+                    {row.invoiceCount} invoice{row.invoiceCount === 1 ? "" : "s"} · {formatLkr(row.lifetimeRevenue)}
+                  </span>
+                </span>
+                {row.outstanding > 0 ? (
+                  <Badge tone="warning">{formatLkr(row.outstanding)}</Badge>
+                ) : (
+                  <span className="text-xs text-zinc-400">Settled</span>
+                )}
+              </Link>
+            ))
+          )}
+        </div>
+        <div className="hidden overflow-auto md:block">
           <Table>
             <THead>
               <tr>

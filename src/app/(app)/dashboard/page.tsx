@@ -3,7 +3,16 @@ import { ArrowDown, ArrowUp, Minus } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { invoiceStatsFromRecord, salesLedgerInclude } from "@/lib/invoice-queries";
 import { formatLkr, formatPct } from "@/lib/format";
-import { percentDelta, priorPeriodBounds, type PeriodDelta } from "@/lib/dashboard";
+import {
+  defaultDashboardMonth,
+  inclusiveDayBounds,
+  monthBounds,
+  percentDelta,
+  previousMonth,
+  priorPeriodBounds,
+  type PeriodDelta,
+} from "@/lib/dashboard";
+import { addCalendarDays, colomboDay } from "@/lib/periods";
 import { canViewProfit } from "@/lib/permissions";
 import { currentMembershipRole } from "@/lib/sales-report-data";
 import { Badge } from "@/components/ui/badge";
@@ -15,13 +24,6 @@ import { DashboardFilters } from "./DashboardFilters";
 import { cn } from "@/lib/cn";
 
 export const dynamic = "force-dynamic";
-
-function monthBounds(yyyyMm: string) {
-  const [y, m] = yyyyMm.split("-").map((v) => Number(v));
-  const start = new Date(Date.UTC(y, m - 1, 1));
-  const end = new Date(Date.UTC(y, m, 1));
-  return { start, end };
-}
 
 function monthLabel(yyyyMm: string) {
   const [y, m] = yyyyMm.split("-").map(Number);
@@ -44,24 +46,24 @@ export default async function DashboardPage({
 }) {
   const sp = (await searchParams) ?? {};
   const now = new Date();
-  const defaultMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+  const defaultMonth = defaultDashboardMonth(now);
 
   const mode = sp.mode === "range" ? "range" : "month";
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : defaultMonth;
 
-  const defaultRangeEnd = now.toISOString().slice(0, 10);
-  const oneYearAgo = new Date(now);
-  oneYearAgo.setUTCDate(oneYearAgo.getUTCDate() - 365);
-  const defaultRangeStart = oneYearAgo.toISOString().slice(0, 10);
+  const today = colomboDay(now);
+  const defaultRangeEnd = today;
+  const defaultRangeStart = addCalendarDays(today, -365);
 
-  const rangeStart = sp.start && /^\d{4}-\d{2}-\d{2}$/.test(sp.start) ? sp.start : defaultRangeStart;
-  const rangeEnd = sp.end && /^\d{4}-\d{2}-\d{2}$/.test(sp.end) ? sp.end : defaultRangeEnd;
+  const requestedStart = sp.start && /^\d{4}-\d{2}-\d{2}$/.test(sp.start) ? sp.start : defaultRangeStart;
+  const requestedEnd = sp.end && /^\d{4}-\d{2}-\d{2}$/.test(sp.end) ? sp.end : defaultRangeEnd;
+  const range = inclusiveDayBounds(requestedStart, requestedEnd);
+  const rangeStart = range.startDay;
+  const rangeEnd = range.endDay;
 
-  const bounds =
-    mode === "range"
-      ? { start: new Date(`${rangeStart}T00:00:00.000Z`), end: new Date(`${rangeEnd}T23:59:59.999Z`) }
-      : monthBounds(month);
-  const priorBounds = priorPeriodBounds(bounds.start, bounds.end);
+  const bounds = mode === "range" ? range : monthBounds(month);
+  const priorBounds =
+    mode === "range" ? priorPeriodBounds(bounds.start, bounds.end) : monthBounds(previousMonth(month));
 
   const [invoices, expenseAgg, priorInvoices, priorExpenseAgg] = await Promise.all([
     prisma.invoice.findMany({
@@ -174,7 +176,7 @@ export default async function DashboardPage({
       </div>
       <div className="text-[11px] text-zinc-400">
         vs. previous {mode === "range" ? "period of the same length" : "month"} (
-        {priorBounds.start.toISOString().slice(0, 10)} → {priorBounds.end.toISOString().slice(0, 10)})
+        {colomboDay(priorBounds.start)} → {colomboDay(priorBounds.end)})
       </div>
 
       {/* Invoice list */}
@@ -213,7 +215,7 @@ export default async function DashboardPage({
                   <span>
                     <span className="block font-medium">{inv.invoiceNo}</span>
                     <span className="block text-xs text-zinc-500">
-                      {inv.customer?.name ?? "No customer"} · {inv.issuedDate.toISOString().slice(0, 10)}
+                      {inv.customer?.name ?? "No customer"} · {colomboDay(inv.issuedDate)}
                     </span>
                   </span>
                   <span className="text-right text-sm tabular-nums">
@@ -251,7 +253,7 @@ export default async function DashboardPage({
                   return (
                     <tr key={inv.id} className="hover:bg-zinc-50">
                       <TD className="whitespace-nowrap text-xs text-zinc-500">
-                        {inv.issuedDate.toISOString().slice(0, 10)}
+                        {colomboDay(inv.issuedDate)}
                       </TD>
                       <TD className="whitespace-nowrap">
                         <Link

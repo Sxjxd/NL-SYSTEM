@@ -97,10 +97,7 @@ export function InventoryTable({
       result = result.filter((r) => r.active && r.currentStock > 0);
     } else if (stockFilter === "low-stock") {
       result = result.filter(
-        (r) =>
-          r.active &&
-          r.currentStock > 0 &&
-          r.currentStock <= r.reorderPoint,
+        (r) => r.active && r.currentStock <= r.reorderPoint,
       );
     } else if (stockFilter === "out-of-stock") {
       result = result.filter((r) => r.active && r.currentStock <= 0);
@@ -243,7 +240,7 @@ export function InventoryTable({
         <Table>
           <THead>
             <tr>
-              <TH>SKU</TH>
+              <TH className="sticky left-0 z-20 bg-zinc-50">SKU</TH>
               <TH>Product</TH>
               <TH>Variant</TH>
               {!showCosts ? null : <TH align="right">Cost</TH>}
@@ -300,7 +297,7 @@ export function InventoryTable({
                       outOfStock && "opacity-60",
                     )}
                   >
-                    <TD className="whitespace-nowrap font-mono text-[12px] text-zinc-700">
+                    <TD className="sticky left-0 z-10 whitespace-nowrap bg-white font-mono text-[12px] text-zinc-700">
                       {row.sku}
                     </TD>
                     <TD className="max-w-[300px]">

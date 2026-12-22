@@ -1,5 +1,38 @@
 import { describe, it, expect } from "vitest";
-import { priorPeriodBounds, percentDelta } from "@/lib/dashboard";
+import {
+  inclusiveDayBounds,
+  monthBounds,
+  previousMonth,
+  priorPeriodBounds,
+  percentDelta,
+} from "@/lib/dashboard";
+import { colomboDay } from "@/lib/periods";
+
+describe("monthBounds", () => {
+  it("covers the full Colombo calendar month", () => {
+    const bounds = monthBounds("2026-12");
+    expect(colomboDay(bounds.start)).toBe("2026-12-01");
+    expect(colomboDay(bounds.end)).toBe("2026-12-31");
+  });
+
+  it("compares a month with the previous calendar month", () => {
+    expect(previousMonth("2026-12")).toBe("2026-11");
+    expect(previousMonth("2026-01")).toBe("2025-12");
+    const prior = monthBounds(previousMonth("2026-02"));
+    expect(colomboDay(prior.start)).toBe("2026-01-01");
+    expect(colomboDay(prior.end)).toBe("2026-01-31");
+  });
+});
+
+describe("inclusiveDayBounds", () => {
+  it("swaps an inverted custom range", () => {
+    const bounds = inclusiveDayBounds("2026-12-20", "2026-12-01");
+    expect(bounds.startDay).toBe("2026-12-01");
+    expect(bounds.endDay).toBe("2026-12-20");
+    expect(colomboDay(bounds.start)).toBe("2026-12-01");
+    expect(colomboDay(bounds.end)).toBe("2026-12-20");
+  });
+});
 
 describe("priorPeriodBounds", () => {
   it("returns a window of the same length immediately before the given range", () => {
