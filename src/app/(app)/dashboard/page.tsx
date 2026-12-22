@@ -92,21 +92,23 @@ export default async function DashboardPage({
   ]);
 
   function summarize(records: typeof invoices, expenseSum: number) {
-    let revenue = 0, cogs = 0;
+    let revenue = 0, cogs = 0, missingCostInvoices = 0;
     for (const inv of records) {
       const s = invoiceStatsFromRecord(inv);
       revenue += s.revenue;
       cogs += s.cogs;
+      if (s.missingCost) missingCostInvoices += 1;
     }
     const grossProfit = revenue - cogs;
     const netProfit = grossProfit - expenseSum;
     const margin = revenue !== 0 ? grossProfit / revenue : 0;
-    return { revenue, cogs, grossProfit, totalExpenses: expenseSum, netProfit, margin };
+    return { revenue, cogs, grossProfit, totalExpenses: expenseSum, netProfit, margin, missingCostInvoices };
   }
 
   const current = summarize(invoices, expenseAgg._sum.amount ?? 0);
   const prior = summarize(priorInvoices, priorExpenseAgg._sum.amount ?? 0);
-  const { revenue, cogs, grossProfit, totalExpenses, netProfit, margin } = current;
+  const { revenue, cogs, grossProfit, totalExpenses, netProfit, margin, missingCostInvoices } = current;
+  const costIncomplete = missingCostInvoices > 0;
   const showProfit = canViewProfit(await currentMembershipRole());
 
   const deltas = {
@@ -156,20 +158,30 @@ export default async function DashboardPage({
           <>
             <StatCard
               label="COGS"
-              value={formatLkr(cogs)}
-              sub={`${formatPct(cogs / (revenue || 1))} of rev`}
-              delta={deltas.cogs}
+              value={costIncomplete ? "Cost missing" : formatLkr(cogs)}
+              sub={costIncomplete ? undefined : `${formatPct(cogs / (revenue || 1))} of rev`}
+              delta={costIncomplete ? undefined : deltas.cogs}
               invert
             />
-            <StatCard label="Gross Profit" value={formatLkr(grossProfit)} highlight delta={deltas.grossProfit} />
-            <StatCard label="Margin" value={formatPct(margin)} delta={deltas.margin} />
+            <StatCard
+              label="Gross Profit"
+              value={costIncomplete ? "Cost missing" : formatLkr(grossProfit)}
+              sub={costIncomplete ? `${missingCostInvoices} invoice${missingCostInvoices === 1 ? "" : "s"} have no cost` : undefined}
+              highlight
+              delta={costIncomplete ? undefined : deltas.grossProfit}
+            />
+            <StatCard
+              label="Margin"
+              value={costIncomplete ? "—" : formatPct(margin)}
+              delta={costIncomplete ? undefined : deltas.margin}
+            />
             <StatCard label="Expenses" value={formatLkr(totalExpenses)} delta={deltas.totalExpenses} invert />
             <StatCard
               label="Net Profit"
-              value={formatLkr(netProfit)}
+              value={costIncomplete ? "Cost missing" : formatLkr(netProfit)}
               highlight
-              negative={netProfit < 0}
-              delta={deltas.netProfit}
+              negative={!costIncomplete && netProfit < 0}
+              delta={costIncomplete ? undefined : deltas.netProfit}
             />
           </>
         ) : null}
@@ -220,7 +232,11 @@ export default async function DashboardPage({
                   </span>
                   <span className="text-right text-sm tabular-nums">
                     <span className="block font-medium">{formatLkr(stats.revenue)}</span>
-                    {showProfit ? <span className="block text-xs text-zinc-500">{formatLkr(stats.gp)}</span> : null}
+                    {showProfit ? (
+                      <span className="block text-xs text-zinc-500">
+                        {stats.missingCost ? "Cost missing" : formatLkr(stats.gp)}
+                      </span>
+                    ) : null}
                   </span>
                 </Link>
               );
@@ -281,7 +297,7 @@ export default async function DashboardPage({
                             stats.gp < 0 ? "text-red-600" : "text-zinc-700",
                           )}
                         >
-                          {formatLkr(stats.gp)}
+                          {stats.missingCost ? "Cost missing" : formatLkr(stats.gp)}
                         </TD>
                       ) : null}
                     </tr>

@@ -18,6 +18,7 @@ type BrandAgg = {
   revenue: number;
   cogs: number;
   gp: number;
+  missingCost: boolean;
 };
 
 type CustomerAgg = {
@@ -25,6 +26,7 @@ type CustomerAgg = {
   orders: number;
   spent: number;
   gp: number;
+  missingCost: boolean;
 };
 
 export default async function InsightsPage() {
@@ -52,10 +54,12 @@ export default async function InsightsPage() {
       orders: 0,
       spent: 0,
       gp: 0,
+      missingCost: false,
     };
     if (inv.status === "ISSUED") cust.orders += 1;
     cust.spent += stats.revenue;
     cust.gp += stats.gp;
+    if (stats.missingCost) cust.missingCost = true;
     customerMap.set(customerName, cust);
 
     for (const it of inv.items) {
@@ -72,11 +76,13 @@ export default async function InsightsPage() {
         revenue: 0,
         cogs: 0,
         gp: 0,
+        missingCost: false,
       };
       if (qty > 0) agg.salesCount += 1;
       agg.revenue += qty * it.unitPrice;
       agg.cogs += qty * it.unitCostAtSale;
       agg.gp += qty * (it.unitPrice - it.unitCostAtSale);
+      if (qty > 0 && it.unitCostAtSale === 0) agg.missingCost = true;
       brandMap.set(brand, agg);
     }
   }
@@ -131,8 +137,8 @@ export default async function InsightsPage() {
                         <TD align="right">{b.salesCount}</TD>
                         <TD align="right">{formatLkr(b.revenue)}</TD>
                         <TD align="right">{formatLkr(b.cogs)}</TD>
-                        <TD align="right">{formatLkr(b.gp)}</TD>
-                        <TD align="right">{formatPct(margin)}</TD>
+                        <TD align="right">{b.missingCost ? "Cost missing" : formatLkr(b.gp)}</TD>
+                        <TD align="right">{b.missingCost ? "—" : formatPct(margin)}</TD>
                       </tr>
                     );
                   })
@@ -169,7 +175,7 @@ export default async function InsightsPage() {
                       <TD className="font-medium">{c.name}</TD>
                       <TD align="right">{c.orders}</TD>
                       <TD align="right">{formatLkr(c.spent)}</TD>
-                      <TD align="right">{formatLkr(c.gp)}</TD>
+                      <TD align="right">{c.missingCost ? "Cost missing" : formatLkr(c.gp)}</TD>
                     </tr>
                   ))
                 )}
