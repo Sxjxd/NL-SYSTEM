@@ -289,7 +289,7 @@ export default async function InvoiceDetailPage({
           revenue: stats.revenue,
           gp: showProfit ? stats.gp : null,
           margin: showProfit ? stats.margin : null,
-          missingCost: inv.items.some((item) => item.unitCostAtSale === 0),
+          missingCost: stats.missingCost,
           balance: stats.balance,
           paid: stats.paid,
           refunded: stats.refunded,
