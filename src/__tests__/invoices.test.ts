@@ -75,6 +75,20 @@ describe("invoiceFinancials", () => {
 
     expect(result.revenue).toBe(18000); // 20000 - 2000
     expect(result.gp).toBe(6000); // 18000 - 12000
+    expect(result.missingCost).toBe(false);
+  });
+
+  it("flags a sold line with no recorded cost", () => {
+    const result = invoiceFinancials({
+      status: "ISSUED",
+      shippingCharge: 0,
+      discountAmount: 2000,
+      items: [makeItem("i1", 1, 28000, 0)],
+    });
+
+    expect(result.revenue).toBe(26000);
+    expect(result.gp).toBe(26000);
+    expect(result.missingCost).toBe(true);
   });
 
   it("returns zero revenue for CANCELLED status", () => {

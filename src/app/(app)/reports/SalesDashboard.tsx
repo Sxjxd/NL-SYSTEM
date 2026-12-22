@@ -92,10 +92,19 @@ export function SalesDashboard({
             color="#047857"
             hint={current.margin == null ? "Margin —" : formatPct(current.margin)}
             badge={current.missingCostUnits > 0 ? "Cost missing" : undefined}
+            unavailable={current.missingCostUnits > 0}
           />
         ) : null}
         {showProfit ? (
-          <Kpi label="Net profit" value={current.netProfit} prior={prior.netProfit} series={series} dataKey="net" color={current.netProfit < 0 ? "#be123c" : "#047857"} />
+          <Kpi
+            label="Net profit"
+            value={current.netProfit}
+            prior={prior.netProfit}
+            series={series}
+            dataKey="net"
+            color={current.netProfit < 0 ? "#be123c" : "#047857"}
+            unavailable={current.missingCostUnits > 0}
+          />
         ) : (
           <Kpi label="Collected" value={current.collected} prior={prior.collected} series={series} dataKey="revenue" color="#0369a1" />
         )}
@@ -148,7 +157,7 @@ export function SalesDashboard({
                   <YAxis tickFormatter={axisMoney} tick={{ fontSize: 11, fill: "#71717a" }} axisLine={false} tickLine={false} width={36} />
                   <Tooltip content={<MoneyTooltip showProfit={showProfit} />} />
                   <Area type="monotone" dataKey="revenue" name="Revenue" stroke="#3f3f46" fill="#3f3f46" fillOpacity={0.12} strokeWidth={2} />
-                  {showProfit ? (
+                  {showProfit && current.missingCostUnits === 0 ? (
                     <Line type="monotone" dataKey="grossProfit" name="Gross profit" stroke="#047857" strokeWidth={2} dot={false} />
                   ) : null}
                 </ComposedChart>
@@ -357,6 +366,7 @@ function Kpi({
   hint,
   badge,
   money = true,
+  unavailable = false,
 }: {
   label: string;
   value: number;
@@ -367,6 +377,7 @@ function Kpi({
   hint?: string;
   badge?: string;
   money?: boolean;
+  unavailable?: boolean;
 }) {
   const delta = percentDelta(value, prior);
   const up = delta.direction === "up";
@@ -377,25 +388,29 @@ function Kpi({
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">{label}</div>
-            <div className="mt-0.5 text-xl font-semibold tabular-nums tracking-tight" title={money ? formatLkr(value) : String(value)}>
-              {money ? formatLkrCompact(value) : value}
+            <div className="mt-0.5 text-xl font-semibold tabular-nums tracking-tight" title={unavailable ? "Cost missing" : money ? formatLkr(value) : String(value)}>
+              {unavailable ? "Cost missing" : money ? formatLkrCompact(value) : value}
             </div>
             <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-zinc-500">
               {hint ? <span>{hint}</span> : null}
               {badge ? <span className="rounded-full bg-amber-50 px-1.5 py-0.5 font-medium text-amber-800">{badge}</span> : null}
             </div>
           </div>
-          <span className={cn("text-[11px] font-medium", up ? "text-emerald-700" : down ? "text-rose-700" : "text-zinc-400")}>
-            {up ? "↑ " : down ? "↓ " : ""}
-            {delta.pct == null ? (delta.direction === "flat" ? "—" : "New") : formatPct(Math.abs(delta.pct))}
-          </span>
+          {unavailable ? null : (
+            <span className={cn("text-[11px] font-medium", up ? "text-emerald-700" : down ? "text-rose-700" : "text-zinc-400")}>
+              {up ? "↑ " : down ? "↓ " : ""}
+              {delta.pct == null ? (delta.direction === "flat" ? "—" : "New") : formatPct(Math.abs(delta.pct))}
+            </span>
+          )}
         </div>
         <div className="mt-1 h-8">
-          <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={series} margin={{ top: 2, right: 0, left: 0, bottom: 0 }}>
-              <Area type="monotone" dataKey={dataKey} stroke={color} fill={color} fillOpacity={0.14} strokeWidth={1.5} dot={false} />
-            </ComposedChart>
-          </ResponsiveContainer>
+          {unavailable ? null : (
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart data={series} margin={{ top: 2, right: 0, left: 0, bottom: 0 }}>
+                <Area type="monotone" dataKey={dataKey} stroke={color} fill={color} fillOpacity={0.14} strokeWidth={1.5} dot={false} />
+              </ComposedChart>
+            </ResponsiveContainer>
+          )}
         </div>
       </CardContent>
     </Card>

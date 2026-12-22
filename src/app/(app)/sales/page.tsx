@@ -381,10 +381,16 @@ export default async function SalesPage({
                       </TD>
                       {showProfit ? (
                         <TD align="right" className="whitespace-nowrap">
-                          <div className="font-medium">{formatLkr(stats.gp)}</div>
-                          <div className="text-[11px] text-zinc-400">
-                            {formatPct(stats.margin)}
-                          </div>
+                          {stats.missingCost ? (
+                            <div className="text-xs font-medium text-amber-800">Cost missing</div>
+                          ) : (
+                            <>
+                              <div className="font-medium">{formatLkr(stats.gp)}</div>
+                              <div className="text-[11px] text-zinc-400">
+                                {formatPct(stats.margin)}
+                              </div>
+                            </>
+                          )}
                         </TD>
                       ) : null}
                       <TD align="right">

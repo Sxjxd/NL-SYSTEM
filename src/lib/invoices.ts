@@ -32,6 +32,7 @@ export type InvoiceFinancials = {
   cogs: number;
   gp: number;
   margin: number;
+  missingCost: boolean;
   paid: number;
   refunded: number;
   balance: number;
@@ -54,6 +55,7 @@ export function invoiceFinancials(inv: InvoiceFinancialInput): InvoiceFinancials
       cogs: 0,
       gp: 0,
       margin: 0,
+      missingCost: false,
       paid,
       refunded,
       balance: 0,
@@ -75,6 +77,7 @@ export function invoiceFinancials(inv: InvoiceFinancialInput): InvoiceFinancials
       cogs: 0,
       gp: 0,
       margin: 0,
+      missingCost: false,
       paid,
       refunded,
       balance,
@@ -88,12 +91,14 @@ export function invoiceFinancials(inv: InvoiceFinancialInput): InvoiceFinancials
   const returned = returnedQtyByItem(returnRecords);
   let itemsRevenue = 0;
   let cogs = 0;
+  let missingCost = false;
 
   for (const item of inv.items) {
     const returnedQty = returned.get(item.id) ?? 0;
     const netQty = Math.max(0, item.qty - returnedQty);
     itemsRevenue += netQty * item.unitPrice;
     cogs += netQty * item.unitCostAtSale;
+    if (netQty > 0 && item.unitCostAtSale === 0) missingCost = true;
   }
 
   const fullyReturned = allItemsFullyReturned(inv.items, returnRecords);
@@ -137,6 +142,7 @@ export function invoiceFinancials(inv: InvoiceFinancialInput): InvoiceFinancials
     cogs,
     gp,
     margin,
+    missingCost,
     paid,
     refunded,
     balance,
