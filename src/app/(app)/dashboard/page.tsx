@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Minus } from "lucide-react";
+import { requireCapability } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { invoiceStatsFromRecord, salesLedgerInclude } from "@/lib/invoice-queries";
 import { formatLkr, formatPct } from "@/lib/format";
@@ -44,6 +45,7 @@ export default async function DashboardPage({
     end?: string;
   }>;
 }) {
+  await requireCapability("sales");
   const sp = (await searchParams) ?? {};
   const now = new Date();
   const defaultMonth = defaultDashboardMonth(now);

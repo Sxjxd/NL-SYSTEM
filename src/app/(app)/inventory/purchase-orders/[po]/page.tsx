@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { requireCapability } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { formatLkr } from "@/lib/format";
 import { openReservationsFromMovements } from "@/lib/stock-ledger";
@@ -32,6 +33,7 @@ export default async function PurchaseOrderPage({
 }: {
   params: Promise<{ po: string }>;
 }) {
+  await requireCapability("purchases");
   const poNumber = decodeURIComponent((await params).po);
   const order = await prisma.purchaseOrder.findFirst({
     where: { poNumber },

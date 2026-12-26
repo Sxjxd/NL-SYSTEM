@@ -1,3 +1,4 @@
+import { requireCapability } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { formatLkr } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,6 +9,7 @@ import { ExpenseForm } from "./ExpenseForm";
 export const dynamic = "force-dynamic";
 
 export default async function ExpensesPage() {
+  await requireCapability("expenses");
   const expenses = await prisma.expense.findMany({
     orderBy: { date: "desc" },
     take: 200,

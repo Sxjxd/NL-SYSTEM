@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireCapability } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,6 +11,7 @@ import { stockPosition } from "@/lib/stock-ledger";
 export const dynamic = "force-dynamic";
 
 export default async function AdjustStockPage() {
+  await requireCapability("stockWrite");
   const variants = await prisma.variant.findMany({
     where: { active: true },
     include: {

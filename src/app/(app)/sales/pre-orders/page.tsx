@@ -1,3 +1,4 @@
+import { requireCapability } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { invoiceFinancials } from "@/lib/invoices";
 import { Page, PageDescription, PageHeader, PageTitle } from "@/components/ui/page";
@@ -13,6 +14,7 @@ import { PreorderBoard } from "./PreorderBoard";
 export const dynamic = "force-dynamic";
 
 export default async function PreOrdersPage() {
+  await requireCapability("sales");
   const now = new Date();
   const invoices = await prisma.invoice.findMany({
     where: { isPreOrder: true, status: { in: ["ISSUED", "RETURNED"] } },

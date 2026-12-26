@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireCapability } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { effectiveUnitCost } from "@/lib/costing";
 import { formatLkr } from "@/lib/format";
@@ -15,6 +16,7 @@ export default async function StockInsPage({
 }: {
   searchParams?: Promise<{ q?: string }>;
 }) {
+  await requireCapability("purchases");
   const sp = (await searchParams) ?? {};
   const q = (sp.q ?? "").trim().toLowerCase();
 

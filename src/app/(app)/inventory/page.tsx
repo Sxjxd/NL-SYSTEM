@@ -1,5 +1,4 @@
 import { prisma } from "@/lib/prisma";
-import { currentActor } from "@/lib/actor";
 import { requireCapability } from "@/lib/access";
 import { canVisit, inventoryMode } from "@/lib/permissions";
 import { formatLkr } from "@/lib/format";

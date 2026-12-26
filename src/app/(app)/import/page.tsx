@@ -1,12 +1,14 @@
 import { Alert } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Page, PageDescription, PageHeader, PageTitle } from "@/components/ui/page";
+import { requireCapability } from "@/lib/access";
 import { getDatabaseMode } from "@/lib/runtime";
 import { ImportInventoryForm, ImportExpensesForm } from "./ImportForms";
 
 export const dynamic = "force-dynamic";
 
-export default function ImportPage() {
+export default async function ImportPage() {
+  await requireCapability("backup");
   const databaseMode = getDatabaseMode();
   return (
     <Page>
@@ -44,7 +46,7 @@ export default function ImportPage() {
             </p>
             <ImportInventoryForm />
             <p className="text-xs text-zinc-500">
-              Note: `openingQty` becomes a StockIn entry ("Opening stock import").
+              Note: &quot;openingQty&quot; becomes a StockIn entry (&quot;Opening stock import&quot;).
             </p>
           </CardContent>
         </Card>

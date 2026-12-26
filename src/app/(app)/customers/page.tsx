@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireCapability } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { formatLkr } from "@/lib/format";
 import { invoiceStatsFromRecord } from "@/lib/invoice-queries";
@@ -69,6 +70,7 @@ export default async function CustomersPage({
 }: {
   searchParams?: Promise<{ q?: string }>;
 }) {
+  await requireCapability("customers");
   const sp = (await searchParams) ?? {};
   const q = sp.q ?? "";
   const customers = await loadCustomers();

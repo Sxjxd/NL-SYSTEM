@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireCapability } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,6 +11,7 @@ import { SupplierRow } from "./SupplierRow";
 export const dynamic = "force-dynamic";
 
 export default async function SuppliersPage() {
+  await requireCapability("purchases");
   const suppliers = await prisma.supplier.findMany({
     include: { _count: { select: { stockIns: true } } },
     orderBy: [{ active: "desc" }, { name: "asc" }],
