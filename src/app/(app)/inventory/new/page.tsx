@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireCapability } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,6 +9,7 @@ import { CreateSkuForm } from "./CreateSkuForm";
 export const dynamic = "force-dynamic";
 
 export default async function NewSkuPage() {
+  await requireCapability("catalogWrite");
   const products = await prisma.product.findMany({
     select: { brand: true, category: true },
   });

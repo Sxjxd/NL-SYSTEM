@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { requireCapability } from "@/lib/access";
+import { loadCustomerBySlug } from "@/lib/customer-queries";
 import { formatLkr, formatPct } from "@/lib/format";
 import { invoiceStatsFromRecord } from "@/lib/invoice-queries";
+import { canViewProfit } from "@/lib/permissions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Page, PageActions, PageDescription, PageHeader, PageTitle } from "@/components/ui/page";
 import { Table, TBody, TD, TH, THead } from "@/components/ui/table";
-import { loadCustomerBySlug } from "../actions";
 import { CustomerEditForm } from "./CustomerEditForm";
 
 export default async function CustomerDetailPage({
@@ -15,6 +17,8 @@ export default async function CustomerDetailPage({
 }: {
   params: Promise<{ customer: string }>;
 }) {
+  const actor = await requireCapability("customers");
+  const showProfit = canViewProfit(actor.role);
   const { customer: customerSlug } = await params;
   const customer = await loadCustomerBySlug(customerSlug);
   if (!customer) notFound();
@@ -112,13 +116,13 @@ export default async function CustomerDetailPage({
                 <TH align="right">Total</TH>
                 <TH align="right">Paid</TH>
                 <TH align="right">Balance</TH>
-                <TH align="right">GP</TH>
+                {showProfit ? <TH align="right">GP</TH> : null}
               </tr>
             </THead>
             <TBody>
               {invoiceRows.length === 0 ? (
                 <tr>
-                  <TD className="py-6 text-zinc-500" colSpan={7}>
+                  <TD className="py-6 text-zinc-500" colSpan={showProfit ? 7 : 6}>
                     No invoices for this customer yet.
                   </TD>
                 </tr>
@@ -141,12 +145,14 @@ export default async function CustomerDetailPage({
                       <TD align="right">{formatLkr(stats.revenue)}</TD>
                       <TD align="right">{formatLkr(stats.paid)}</TD>
                       <TD align="right">{formatLkr(stats.balance)}</TD>
-                      <TD align="right">
-                        <div>{formatLkr(stats.gp)}</div>
-                        <div className="text-[11px] text-zinc-500">
-                          {formatPct(stats.margin)}
-                        </div>
-                      </TD>
+                      {showProfit ? (
+                        <TD align="right">
+                          <div>{formatLkr(stats.gp)}</div>
+                          <div className="text-[11px] text-zinc-500">
+                            {formatPct(stats.margin)}
+                          </div>
+                        </TD>
+                      ) : null}
                     </tr>
                   );
                 })

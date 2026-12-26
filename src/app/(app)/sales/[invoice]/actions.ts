@@ -19,6 +19,7 @@ import {
 } from "@/lib/stock-post";
 import { canonicalPaymentMethod, paymentMethodValues } from "@/lib/payment-methods";
 import { parseSalesChannel } from "@/lib/sales-channel";
+import { reissueStockError } from "@/lib/reissue-stock";
 import { availableReturnQty } from "@/lib/returns";
 import { PaymentMethod } from "@prisma/client";
 import { revalidatePath } from "next/cache";
@@ -303,6 +304,27 @@ export async function setInvoiceStatus(
       }
 
       if (parsed.data.status === "ISSUED" && invoice.status === "CANCELLED") {
+        if (!invoice.isPreOrder) {
+          const requestedByVariant = new Map<string, { sku: string; qty: number }>();
+          for (const item of invoice.items) {
+            const current = requestedByVariant.get(item.variantId) ?? {
+              sku: item.variant.sku,
+              qty: 0,
+            };
+            current.qty += item.qty;
+            requestedByVariant.set(item.variantId, current);
+          }
+          for (const [variantId, requested] of requestedByVariant) {
+            const onHand = await onHandQty(tx, variantId);
+            const shortage = reissueStockError({
+              sku: requested.sku,
+              requested: requested.qty,
+              onHand,
+              isPreOrder: false,
+            });
+            if (shortage) throw new Error(shortage);
+          }
+        }
         for (const item of invoice.items) {
           await postSaleOrReservation(
             tx,

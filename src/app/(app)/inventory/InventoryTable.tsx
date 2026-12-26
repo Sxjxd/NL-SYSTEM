@@ -284,7 +284,6 @@ export function InventoryTable({
                     ? (row.targetPrice - (row.unitCost ?? 0)) / row.targetPrice
                     : 0;
                 const outOfStock = row.active && row.currentStock <= 0;
-                const oversold = row.active && row.currentStock < 0;
                 const lowStock =
                   row.active &&
                   row.currentStock > 0 &&

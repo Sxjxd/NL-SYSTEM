@@ -77,8 +77,8 @@ export function InvoiceStatusPanel({
 
       <p className="text-xs text-zinc-500">
         Prefer the Returns tab for cancellations with deposits or goods coming
-        back. Full status return releases stock without creating a restock
-        adjustment (use Returns if you need restock).
+        back. Full status return puts remaining units back on the shelf. Use
+        Returns when some units should stay out of stock.
       </p>
     </div>
   );

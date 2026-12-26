@@ -1,3 +1,4 @@
+import { requireCapability } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { formatLkr, formatPct } from "@/lib/format";
 import {
@@ -30,6 +31,7 @@ type CustomerAgg = {
 };
 
 export default async function InsightsPage() {
+  await requireCapability("profit");
   const invoices = await prisma.invoice.findMany({
     where: { status: { in: ["ISSUED", "RETURNED"] } },
     include: {

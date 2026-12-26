@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireCapability } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { formatLkr } from "@/lib/format";
 import { isOverdue, purchaseOrderMoney } from "@/lib/purchase-orders";
@@ -17,6 +18,7 @@ const statusLabel: Record<string, string> = {
 };
 
 export default async function PurchaseOrdersPage() {
+  await requireCapability("purchases");
   const today = new Date();
   const orders = await prisma.purchaseOrder.findMany({
     include: {

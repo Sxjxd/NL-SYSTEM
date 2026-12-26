@@ -3,7 +3,6 @@
 import { requireCapability } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { normalizeInstagram, normalizePhone } from "@/lib/customer-identity";
-import { decodeCustomerSlug } from "@/lib/invoices";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -87,22 +86,4 @@ export async function updateCustomer(
   revalidatePath(`/customers/${v.id}`);
   revalidatePath("/sales");
   return { ok: true };
-}
-
-export async function loadCustomerBySlug(slug: string) {
-  const decoded = decodeCustomerSlug(slug);
-  const include = {
-    invoices: {
-      include: {
-        items: true,
-        payments: true,
-        returnRecords: { include: { items: true } },
-      },
-      orderBy: { issuedDate: "desc" as const },
-    },
-  };
-  return (
-    (await prisma.customer.findFirst({ where: { id: decoded }, include })) ??
-    prisma.customer.findFirst({ where: { name: decoded }, include })
-  );
 }

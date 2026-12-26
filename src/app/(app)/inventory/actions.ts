@@ -417,6 +417,8 @@ export async function receivePurchase(
           skuLabel = variant.sku;
         }
 
+        await lockStockParticipants(tx, { variantIds: [variantId] });
+
         const lineValue = line.qty * line.unitCost;
         let allocatedExtra = 0;
         if (extraCost > 0 && totalLineValue > 0) {

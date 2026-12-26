@@ -5,7 +5,7 @@ import { recordAudit } from "@/lib/audit-log";
 import { formatLkr } from "@/lib/format";
 import { prisma, resolveBusinessId } from "@/lib/prisma";
 import { toActionError } from "@/lib/errors";
-import { lockInvoiceSequence } from "@/lib/locks";
+import { lockInvoiceSequence, lockStockParticipants } from "@/lib/locks";
 import { formatPoNo, statusAfterReceipt, shippingForReceipt, purchaseOrderMoney } from "@/lib/purchase-orders";
 import { fillReservationsFromReceipt, postMovement } from "@/lib/stock-post";
 import { revalidatePath } from "next/cache";
@@ -240,6 +240,11 @@ export async function receivePurchaseOrder(
       if (order.status !== "ORDERED" && order.status !== "PARTLY_RECEIVED") {
         throw new Error("Place the order before receiving goods.");
       }
+      await lockStockParticipants(tx, {
+        variantIds: receiving
+          .map((input) => order.lines.find((row) => row.id === input.lineId)?.variantId)
+          .filter((id): id is string => Boolean(id)),
+      });
       const goods = order.lines.reduce((sum, line) => sum + line.qty * line.unitCost, 0);
       const today = new Date();
       for (const input of receiving) {

@@ -64,10 +64,9 @@ export function EditSkuForm({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!state.ok || !state.catalogStatus) return;
-    setCatalogStatus(state.catalogStatus);
+    if (!state.ok) return;
     toast.success("SKU updated");
-  }, [state.ok, state.catalogStatus]);
+  }, [state.ok]);
 
   useEffect(() => {
     return () => {
@@ -173,9 +172,9 @@ export function EditSkuForm({
       <div className="md:col-span-2">
         <Label>Status</Label>
         <Select
-          key={state.catalogStatus ?? catalogStatus}
+          key={state.ok && state.catalogStatus ? state.catalogStatus : catalogStatus}
           name="catalogStatus"
-          defaultValue={state.catalogStatus ?? catalogStatus}
+          defaultValue={state.ok && state.catalogStatus ? state.catalogStatus : catalogStatus}
           onChange={(event) =>
             setCatalogStatus(event.target.value === "DRAFT" ? "DRAFT" : "ACTIVE")
           }

@@ -85,7 +85,7 @@ export default async function ActivityPage({
           <a
             key={value}
             href={query({ area: value, person, day })}
-            aria-pressed={area === value}
+            aria-current={area === value ? "page" : undefined}
             className={cn(
               "inline-flex h-9 shrink-0 items-center rounded-full px-3 text-sm font-medium",
               area === value ? "bg-zinc-950 text-white" : "border border-zinc-200 bg-white text-zinc-700",

@@ -4,6 +4,7 @@ import Papa from "papaparse";
 import { isDenied, requireCapabilityAction } from "@/lib/access";
 import { recordAudit } from "@/lib/audit-log";
 import { prisma, resolveBusinessId } from "@/lib/prisma";
+import { NEW_PRODUCT_STATUS } from "@/lib/catalog";
 import { postMovement } from "@/lib/stock-post";
 import { canonicalPaymentMethod, paymentMethodValues } from "@/lib/payment-methods";
 import { PaymentMethod } from "@prisma/client";
@@ -115,7 +116,9 @@ export async function importInventory(
 
         const product =
           (await tx.product.findFirst({ where: { brand, category, modelName } })) ??
-          (await tx.product.create({ data: { businessId, brand, category, modelName } }));
+          (await tx.product.create({
+            data: { businessId, brand, category, modelName, status: NEW_PRODUCT_STATUS },
+          }));
 
         const existingVariant = await tx.variant.findFirst({ where: { sku } });
         if (existingVariant) {

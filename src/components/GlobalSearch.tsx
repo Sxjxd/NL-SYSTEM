@@ -40,24 +40,12 @@ export function GlobalSearch({
   }, []);
 
   React.useEffect(() => {
-    if (!open) {
-      setQuery("");
-      setResults(EMPTY_RESULTS);
-      return;
-    }
-  }, [open]);
-
-  React.useEffect(() => {
     const trimmed = query.trim();
-    if (!trimmed) {
-      setResults(EMPTY_RESULTS);
-      setLoading(false);
-      return;
-    }
+    if (!trimmed) return;
 
-    setLoading(true);
     const controller = new AbortController();
     const timeout = setTimeout(async () => {
+      setLoading(true);
       try {
         const res = await fetch(`/api/search?q=${encodeURIComponent(trimmed)}`, {
           signal: controller.signal,
@@ -80,11 +68,21 @@ export function GlobalSearch({
     };
   }, [query]);
 
+  const visibleResults = query.trim() ? results : EMPTY_RESULTS;
   const totalResults =
-    results.customers.length + results.invoices.length + results.skus.length;
+    visibleResults.customers.length + visibleResults.invoices.length + visibleResults.skus.length;
+
+  function handleOpenChange(next: boolean) {
+    setOpen(next);
+    if (!next) {
+      setQuery("");
+      setResults(EMPTY_RESULTS);
+      setLoading(false);
+    }
+  }
 
   function handleSelect(result: SearchResult) {
-    setOpen(false);
+    handleOpenChange(false);
     router.push(result.href);
   }
 
@@ -114,7 +112,7 @@ export function GlobalSearch({
         </button>
       )}
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent className="max-w-lg gap-0 p-0">
           <DialogTitle className="sr-only">Search</DialogTitle>
           <Command shouldFilter={false} className="rounded-2xl">
@@ -123,7 +121,10 @@ export function GlobalSearch({
               wrapperClassName="pr-9"
               placeholder="Search customers, invoices, SKUs..."
               value={query}
-              onValueChange={setQuery}
+              onValueChange={(value) => {
+                setQuery(value);
+                setLoading(Boolean(value.trim()));
+              }}
             />
             <CommandList>
               {query.trim() && !loading && totalResults === 0 ? (
@@ -141,25 +142,25 @@ export function GlobalSearch({
                 </div>
               ) : null}
 
-              {results.customers.length > 0 ? (
+              {visibleResults.customers.length > 0 ? (
                 <CommandGroup heading="Customers">
-                  {results.customers.map((result) => (
+                  {visibleResults.customers.map((result) => (
                     <ResultItem key={result.id} result={result} icon={Users} onSelect={handleSelect} />
                   ))}
                 </CommandGroup>
               ) : null}
 
-              {results.invoices.length > 0 ? (
+              {visibleResults.invoices.length > 0 ? (
                 <CommandGroup heading="Invoices">
-                  {results.invoices.map((result) => (
+                  {visibleResults.invoices.map((result) => (
                     <ResultItem key={result.id} result={result} icon={Receipt} onSelect={handleSelect} />
                   ))}
                 </CommandGroup>
               ) : null}
 
-              {results.skus.length > 0 ? (
+              {visibleResults.skus.length > 0 ? (
                 <CommandGroup heading="Inventory">
-                  {results.skus.map((result) => (
+                  {visibleResults.skus.map((result) => (
                     <ResultItem key={result.id} result={result} icon={Boxes} onSelect={handleSelect} />
                   ))}
                 </CommandGroup>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireCapability } from "@/lib/access";
 import { getLatestBackupInfo, isSqliteDatabase } from "@/lib/backup";
 import { getDatabaseMode } from "@/lib/runtime";
 import { exportDatasets } from "@/lib/export-data";
@@ -33,6 +34,7 @@ function daysSince(date: Date) {
 }
 
 export default async function BackupPage() {
+  await requireCapability("backup");
   const databaseMode = getDatabaseMode();
   const sqliteAvailable = isSqliteDatabase();
   const latestBackup = sqliteAvailable ? await getLatestBackupInfo() : null;

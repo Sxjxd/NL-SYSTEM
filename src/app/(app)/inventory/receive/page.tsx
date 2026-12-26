@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireCapability } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,6 +29,7 @@ function currentStock(variant: {
 }
 
 export default async function ReceivePurchasePage() {
+  await requireCapability("purchases");
   const [variants, suppliers, products, recent] = await Promise.all([
     prisma.variant.findMany({
       where: { active: true },

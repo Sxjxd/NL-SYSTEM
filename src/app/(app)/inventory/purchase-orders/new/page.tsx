@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireCapability } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { openReservationsFromMovements } from "@/lib/stock-ledger";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ export default async function NewPurchaseOrderPage({
 }: {
   searchParams?: Promise<{ from?: string }>;
 }) {
+  await requireCapability("purchases");
   const fromWaiting = (await searchParams)?.from === "waiting";
   const [suppliers, variants, movements] = await Promise.all([
     prisma.supplier.findMany({
